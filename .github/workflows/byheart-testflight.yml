@@ -1,0 +1,58 @@
+name: Byheart TestFlight
+
+on:
+  workflow_dispatch:
+    inputs:
+      upload:
+        description: Upload to TestFlight for internal testing
+        required: true
+        type: boolean
+        default: false
+  push:
+    branches: [codex/byheart-testflight]
+    paths:
+      - .github/workflows/byheart-testflight.yml
+      - byheart/TestFlight/**
+      - byheart/Byheart/**
+      - byheart/Byheart.xcodeproj/**
+      - byheart/Support/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: byheart-testflight-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+    working-directory: byheart
+
+jobs:
+  verify:
+    name: Check the iPhone build
+    runs-on: macos-26
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - name: Build the app and share extension for iPhone
+        run: |
+          xcodebuild -version
+          xcodebuild archive -quiet -project Byheart.xcodeproj -scheme Byheart \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/Byheart.xcarchive" \
+            CODE_SIGN_STYLE=Automatic CODE_SIGN_IDENTITY=- AD_HOC_CODE_SIGNING_ALLOWED=YES \
+            DEVELOPMENT_TEAM=AAAAAAAAAA CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER"
+          app="$RUNNER_TEMP/Byheart.xcarchive/Products/Applications/Byheart.app"
+          for bundle in "$app" "$app/PlugIns/ByheartShare.appex"; do
+            plutil -extract CFBundleIdentifier raw "$bundle/Info.plist"
+            codesign -d --entitlements - "$bundle" | plutil -p -
+          done
+      - name: Run the Byheart unit tests
+        run: |
+          xcodebuild test -quiet -project Byheart.xcodeproj -scheme Byheart \
+            -destination 'platform=iOS Simulator,name=iPhone 17,OS=latest' \
+            -only-testing:ByheartTests CODE_SIGN_IDENTITY=-
