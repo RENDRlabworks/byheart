@@ -2,9 +2,9 @@
 
 An iPhone app for saving, tagging and quickly finding quotes from books, talks and articles. One person, no accounts, no network beyond iCloud.
 
-Needs Xcode 26 or later and an iPhone on iOS 18 or later.
+Requires iOS 18 or later. For a native preview without installing Xcode, use [TestFlight with GitHub Actions](TESTFLIGHT.md). The first internal build stores quotes locally and supports sharing from Safari.
 
-## Run it
+## Run locally with Xcode 26 or later
 
 1. Create `Local.xcconfig` next to this file with your team: `DEVELOPMENT_TEAM = ABCDE12345`. Git ignores it.
 2. Open `Byheart.xcodeproj` and run on your iPhone. Automatic signing registers the App Group and iCloud container.
@@ -12,7 +12,7 @@ Needs Xcode 26 or later and an iPhone on iOS 18 or later.
 
 iCloud needs a paid Apple Developer account. To use other identifiers, change `BYHEART_ID` in `Config.xcconfig`. Everything else follows from it.
 
-**Before TestFlight or the App Store:** run the app once from Xcode while signed in to iCloud, add a quote with a tag, then open the [CloudKit Console](https://icloud.developer.apple.com) and deploy the schema to production. Until then, builds from TestFlight cannot sync.
+**Before enabling iCloud in TestFlight or the App Store,** run the app once from Xcode while signed in to iCloud, add a quote with a tag, then open the [CloudKit Console](https://icloud.developer.apple.com) and deploy the schema to production. Until then, builds from TestFlight cannot sync.
 
 ## How it fits together
 
@@ -38,4 +38,4 @@ Markdown is for reading elsewhere and cannot be imported.
 
 ## Tests
 
-Product, Test in Xcode runs everything. Each push that touches `byheart/` also runs it on a simulator in GitHub Actions, including a real save from Safari's share sheet. iCloud sync needs two signed in devices, so check that by hand.
+Product, Test in Xcode runs everything. The TestFlight workflow checks the device archive and runs the unit tests on a simulator. Test saving from Safari on the installed build. iCloud sync needs two signed in devices, so check that by hand.
