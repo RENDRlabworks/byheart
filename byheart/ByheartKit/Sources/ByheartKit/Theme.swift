@@ -80,7 +80,7 @@ public extension Font {
 }
 
 public enum PrimerChrome {
-    /// UIKit draws navigation bars, so their font and flat background are set once here.
+    /// Keep the font global. Each SwiftUI screen provides the current bar background and tint.
     @MainActor
     public static func apply() {
         func font(_ face: Geist) -> UIFont {
@@ -91,15 +91,13 @@ public enum PrimerChrome {
         button.normal.titleTextAttributes = [.font: font(.regular)]
         let bar = UINavigationBarAppearance()
         bar.configureWithOpaqueBackground()
-        bar.backgroundColor = UIColor(Primer.canvas)
         bar.shadowColor = .clear
-        bar.titleTextAttributes = [.font: font(.semibold), .foregroundColor: UIColor(Primer.text)]
+        bar.titleTextAttributes = [.font: font(.semibold)]
         bar.buttonAppearance = button
         bar.backButtonAppearance = button
         let proxy = UINavigationBar.appearance()
         proxy.standardAppearance = bar
         proxy.scrollEdgeAppearance = bar
         proxy.compactAppearance = bar
-        proxy.tintColor = UIColor(Primer.accent)
     }
 }

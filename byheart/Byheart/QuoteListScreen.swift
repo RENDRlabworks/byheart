@@ -79,6 +79,7 @@ struct QuoteEntry: Identifiable {
 }
 
 private struct QuoteBrowser: View {
+    @Environment(\.byheartPalette) private var palette
     @Bindable var browsing: Browsing
     let entries: [QuoteEntry]
     let tags: [TagEntry]
@@ -163,20 +164,20 @@ private struct QuoteBrowser: View {
             Spacer()
             if isFiltered {
                 Button { browsing.clear() } label: {
-                    Text("Clear").font(.geist(13, .medium)).foregroundStyle(Primer.accent).padding(.horizontal, 16).frame(minHeight: 40).contentShape(Rectangle())
+                    Text("Clear").font(.geist(13, .medium)).foregroundStyle(palette.tint).padding(.horizontal, 16).frame(minHeight: 40).contentShape(Rectangle())
                 }
                 .padding(.trailing, -16)
             }
         }
         .padding(.horizontal, 16)
         .frame(minHeight: 40)
-        .background(Primer.canvasSubtle)
+        .background(palette.header)
     }
 
     private var noMatches: some View {
         VStack(spacing: 4) {
             Text("No quotes match").font(.geist(16, .semibold))
-            Text("Try fewer words or clear the tags.").font(.geist(14)).foregroundStyle(Primer.textMuted)
+            Text("Try fewer words or clear the tags.").font(.geist(14)).foregroundStyle(palette.textMuted)
         }
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)
@@ -191,7 +192,7 @@ private struct QuoteBrowser: View {
             Text("Type one in, or select text in Safari or Books, tap Share and pick Byheart.")
                 .font(.geist(15))
                 .lineSpacing(3)
-                .foregroundStyle(Primer.textMuted)
+                .foregroundStyle(palette.textMuted)
             Button("Add quote", action: add).buttonStyle(PrimerButtonStyle(.primary)).padding(.top, 8)
         }
         .multilineTextAlignment(.center)
@@ -203,13 +204,14 @@ private struct QuoteBrowser: View {
 }
 
 private struct SearchBox: View {
+    @Environment(\.byheartPalette) private var palette
     @Binding var typed: String
     @FocusState private var isFocused: Bool
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass").foregroundStyle(Primer.textMuted).accessibilityHidden(true).allowsHitTesting(false)
-            TextField("Search quotes", text: $typed, prompt: Text("Search words, authors, sources, tags").foregroundStyle(Primer.textMuted))
+            Image(systemName: "magnifyingglass").foregroundStyle(palette.textMuted).accessibilityHidden(true).allowsHitTesting(false)
+            TextField("Search quotes", text: $typed, prompt: Text("Search words, authors, sources, tags").foregroundStyle(palette.textMuted))
                 .focused($isFocused)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
@@ -217,7 +219,7 @@ private struct SearchBox: View {
                 .accessibilityIdentifier("search-input")
             if !typed.isEmpty {
                 Button { typed = "" } label: {
-                    Image(systemName: "xmark.circle.fill").foregroundStyle(Primer.textMuted).frame(width: 44, height: 44).contentShape(Rectangle())
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(palette.textMuted).frame(width: 44, height: 44).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .padding(-12)
@@ -231,6 +233,7 @@ private struct SearchBox: View {
 
 /// Outlined with a colour dot until picked, then filled like the label itself.
 private struct TagChip: View {
+    @Environment(\.byheartPalette) private var palette
     @Environment(\.colorScheme) private var scheme
     let tag: TagEntry
     let isPicked: Bool
@@ -244,12 +247,12 @@ private struct TagChip: View {
             if isPicked { Image(systemName: "xmark").imageScale(.small) }
         }
         .font(.geist(13, .medium))
-        .foregroundStyle(isPicked ? Color(style.foreground) : Primer.text)
+        .foregroundStyle(isPicked ? Color(style.foreground) : palette.text)
         .padding(.horizontal, 10)
         .padding(.vertical, 5)
         .background(isPicked ? Color(style.background).opacity(style.backgroundOpacity) : .clear, in: Capsule())
         .overlay {
-            Capsule().strokeBorder(isPicked ? Color(style.border).opacity(style.borderOpacity) : Primer.border, lineWidth: 1)
+            Capsule().strokeBorder(isPicked ? Color(style.border).opacity(style.borderOpacity) : palette.border, lineWidth: 1)
         }
         .frame(minHeight: 44)
         .contentShape(Rectangle())
@@ -257,6 +260,7 @@ private struct TagChip: View {
 }
 
 private struct QuoteRow: View {
+    @Environment(\.byheartPalette) private var palette
     @Environment(\.dynamicTypeSize) private var typeSize
     let entry: QuoteEntry
     let query: SearchQuery
@@ -264,12 +268,12 @@ private struct QuoteRow: View {
     var body: some View {
         NavigationLink(value: Route.quote(entry.uuid)) {
             VStack(alignment: .leading, spacing: 6) {
-                Text(query.highlighted(query.excerpt(of: entry.text, visible: typeSize.isAccessibilitySize ? 24 : 70)))
+                Text(query.highlighted(query.excerpt(of: entry.text, visible: typeSize.isAccessibilitySize ? 24 : 70), palette: palette))
                     .font(.geist(15))
                     .lineSpacing(3)
                     .lineLimit(3)
                 if !entry.author.isEmpty || !entry.source.isEmpty {
-                    Text(credit).font(.geist(13)).foregroundStyle(Primer.textMuted).lineLimit(2)
+                    Text(credit).font(.geist(13)).foregroundStyle(palette.textMuted).lineLimit(2)
                 }
                 if !entry.tags.isEmpty {
                     FlowLayout {
@@ -289,7 +293,7 @@ private struct QuoteRow: View {
     }
 
     private var credit: AttributedString {
-        let parts = [entry.author, entry.source].filter { !$0.isEmpty }.map { query.highlighted($0, ink: Primer.text) }
+        let parts = [entry.author, entry.source].filter { !$0.isEmpty }.map { query.highlighted($0, palette: palette) }
         return parts.dropFirst().reduce(parts[0]) { $0 + AttributedString(" \u{00B7} ") + $1 }
     }
 }

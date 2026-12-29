@@ -4,6 +4,7 @@ import SwiftData
 import SwiftUI
 
 struct TransferScreen: View {
+    @Environment(\.byheartPalette) private var palette
     private struct Files {
         let json: URL
         let markdown: URL
@@ -51,7 +52,7 @@ struct TransferScreen: View {
     private func section(_ title: String, _ explanation: String, @ViewBuilder content: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title).font(.geist(16, .semibold)).accessibilityAddTraits(.isHeader)
-            Text(explanation).font(.geist(14)).lineSpacing(2).foregroundStyle(Primer.textMuted).padding(.bottom, 4)
+            Text(explanation).font(.geist(14)).lineSpacing(2).foregroundStyle(palette.textMuted).padding(.bottom, 4)
             content()
         }
     }

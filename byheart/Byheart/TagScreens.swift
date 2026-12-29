@@ -4,6 +4,7 @@ import SwiftData
 import SwiftUI
 
 struct TagListScreen: View {
+    @Environment(\.byheartPalette) private var palette
     @Query(Library.newestFirst) private var quotes: [Quote]
     @Query private var tags: [Tag]
 
@@ -14,7 +15,7 @@ struct TagListScreen: View {
             if tags.isEmpty {
                 VStack(spacing: 4) {
                     Text("No tags yet").font(.geist(16, .semibold))
-                    Text("Add tags to a quote and they show up here.").font(.geist(14)).foregroundStyle(Primer.textMuted)
+                    Text("Add tags to a quote and they show up here.").font(.geist(14)).foregroundStyle(palette.textMuted)
                 }
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
@@ -27,7 +28,7 @@ struct TagListScreen: View {
                         .font(.geist(13, .semibold))
                         .padding(.horizontal, 16)
                         .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
-                        .background(Primer.canvasSubtle)
+                        .background(palette.header)
                     LazyVStack(spacing: 0) {
                         ForEach(sorted) { row($0, count: counts[$0.uuid, default: 0]) }
                     }
@@ -45,8 +46,8 @@ struct TagListScreen: View {
             HStack(spacing: 8) {
                 TagPill(tag.name, hex: tag.colorHex)
                 Spacer(minLength: 8)
-                Text(count, format: .number).font(.geist(13)).monospacedDigit().foregroundStyle(Primer.textMuted)
-                Image(systemName: "chevron.right").font(.system(size: 12, weight: .medium)).foregroundStyle(Primer.textMuted)
+                Text(count, format: .number).font(.geist(13)).monospacedDigit().foregroundStyle(palette.textMuted)
+                Image(systemName: "chevron.right").font(.system(size: 12, weight: .medium)).foregroundStyle(palette.textMuted)
             }
             .padding(.horizontal, 16)
             .frame(minHeight: 44)
@@ -59,6 +60,7 @@ struct TagListScreen: View {
 }
 
 struct TagScreen: View {
+    @Environment(\.byheartPalette) private var palette
     @Query private var matches: [Tag]
     @Query(Library.newestFirst) private var quotes: [Quote]
 
@@ -71,7 +73,7 @@ struct TagScreen: View {
             if let tag = matches.first {
                 TagEditor(tag: tag, count: Library.tagCounts(in: quotes)[tag.uuid, default: 0])
             } else {
-                Text("This tag was deleted.").foregroundStyle(Primer.textMuted).primerScreen()
+                Text("This tag was deleted.").foregroundStyle(palette.textMuted).primerScreen()
             }
         }
         .navigationTitle("Edit tag")
@@ -79,6 +81,7 @@ struct TagScreen: View {
 }
 
 private struct TagEditor: View {
+    @Environment(\.byheartPalette) private var palette
     let tag: Tag
     let count: Int
 
@@ -109,7 +112,7 @@ private struct TagEditor: View {
                 TagPill(TagName.clean(name).isEmpty ? tag.name : TagName.clean(name), hex: hex)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 24)
-                    .primerBox(fill: Primer.canvasSubtle)
+                    .primerBox(fill: palette.subtle)
                     .accessibilityHidden(true)
                 nameField
                 swatches
@@ -180,7 +183,7 @@ private struct TagEditor: View {
                             .frame(width: 32, height: 32)
                             .overlay {
                                 RoundedRectangle(cornerRadius: Primer.radius + 3, style: .circular)
-                                    .strokeBorder(isPicked ? Primer.accentFill : .clear, lineWidth: 2)
+                                    .strokeBorder(isPicked ? palette.tint : .clear, lineWidth: 2)
                                     .padding(-4)
                             }
                             .frame(maxWidth: .infinity, minHeight: 48)
@@ -225,6 +228,7 @@ private struct TagEditor: View {
 }
 
 private struct MergeSheet: View {
+    @Environment(\.byheartPalette) private var palette
     let tag: Tag
     let count: Int
     let onMerge: (Tag) -> Void
@@ -238,12 +242,12 @@ private struct MergeSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    Text(explanation).font(.geist(15)).foregroundStyle(Primer.textMuted)
+                    Text(explanation).font(.geist(15)).foregroundStyle(palette.textMuted)
                     if !others.isEmpty {
                         LazyVStack(spacing: 0) {
                             ForEach(others) { row($0) }
                         }
-                        .overlay(alignment: .top) { Primer.canvas.frame(height: 1) }
+                        .overlay(alignment: .top) { palette.surface.frame(height: 1) }
                         .primerBox()
                     }
                 }
@@ -259,7 +263,7 @@ private struct MergeSheet: View {
                 .disabled(target == nil)
                 .accessibilityIdentifier("merge")
                 .padding(16)
-                .background(Primer.canvas)
+                .background(palette.canvas)
                 .overlay(alignment: .top) { Hairline() }
             }
             .primerScreen()
@@ -270,7 +274,7 @@ private struct MergeSheet: View {
                 }
             }
         }
-        .tint(Primer.accent)
+        .tint(palette.tint)
     }
 
     private var explanation: String {
@@ -289,7 +293,7 @@ private struct MergeSheet: View {
             HStack {
                 TagPill(other.name, hex: other.colorHex)
                 Spacer()
-                if isPicked { Image(systemName: "checkmark").foregroundStyle(Primer.accent) }
+                if isPicked { Image(systemName: "checkmark").foregroundStyle(palette.tint) }
             }
             .padding(.horizontal, 16)
             .frame(minHeight: 44)

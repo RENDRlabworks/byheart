@@ -3,6 +3,7 @@ import SwiftUI
 
 /// The full quote with its details underneath.
 public struct QuoteReader: View {
+    @Environment(\.byheartPalette) private var palette
     let quote: Quote
 
     public init(_ quote: Quote) {
@@ -48,7 +49,7 @@ public struct QuoteReader: View {
 
     private func row(_ label: String, @ViewBuilder value: () -> some View) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text(label).foregroundStyle(Primer.textMuted).frame(minWidth: 56, alignment: .leading)
+            Text(label).foregroundStyle(palette.textMuted).frame(minWidth: 56, alignment: .leading)
             value().frame(maxWidth: .infinity, alignment: .leading)
         }
         .font(.geist(15))

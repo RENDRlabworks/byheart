@@ -3,6 +3,7 @@ import SwiftUI
 
 /// Tags as removable pills with a text box after them and matching existing tags underneath.
 struct TagField: View {
+    @Environment(\.byheartPalette) private var palette
     @Binding var tags: [String]
     @Binding var typed: String
     let choices: [TagChoice]
@@ -21,7 +22,7 @@ struct TagField: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel("Remove tag \(name)")
                 }
-                TextField("Tags", text: Binding(get: { typed }, set: { accept($0) }), prompt: Text(tags.isEmpty ? "Add tags" : "Add another").foregroundStyle(Primer.textMuted))
+                TextField("Tags", text: Binding(get: { typed }, set: { accept($0) }), prompt: Text(tags.isEmpty ? "Add tags" : "Add another").foregroundStyle(palette.textMuted))
                     .focused(focus)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
@@ -63,12 +64,12 @@ struct TagField: View {
                 }
                 if !isTaken(typed) {
                     suggestion(adding: typed) {
-                        Text("Create tag").foregroundStyle(Primer.textMuted)
+                        Text("Create tag").foregroundStyle(palette.textMuted)
                         TagPill(TagName.clean(typed), hex: color(of: typed))
                     }
                 }
             }
-            .overlay(alignment: .top) { Primer.canvas.frame(height: 1) }
+            .overlay(alignment: .top) { palette.surface.frame(height: 1) }
             .primerBox()
         }
     }

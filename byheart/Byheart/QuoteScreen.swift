@@ -5,6 +5,7 @@ import SwiftUI
 import UIKit
 
 struct QuoteScreen: View {
+    @Environment(\.byheartPalette) private var palette
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
     @Query private var matches: [Quote]
@@ -37,7 +38,7 @@ struct QuoteScreen: View {
                         if isDeleting { try? Library(context).delete(quote) }
                     }
             } else {
-                Text("This quote was deleted.").foregroundStyle(Primer.textMuted).primerScreen()
+                Text("This quote was deleted.").foregroundStyle(palette.textMuted).primerScreen()
             }
         }
         .navigationTitle("Quote")
@@ -51,7 +52,7 @@ struct QuoteScreen: View {
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
-        .background(Primer.canvas)
+        .background(palette.canvas)
         .overlay(alignment: .top) { Hairline() }
     }
 

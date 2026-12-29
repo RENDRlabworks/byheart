@@ -6,9 +6,11 @@ enum Route: Hashable {
     case tags
     case tag(UUID)
     case transfer
+    case themes
 }
 
 struct RootView: View {
+    @Binding var theme: ByheartTheme
     @State private var path: [Route] = []
     @State private var browsing = Browsing()
     @State private var isAdding = false
@@ -25,6 +27,9 @@ struct RootView: View {
                     FlatToolbarItem(.topBarLeading) {
                         NavigationLink(value: Route.transfer) { Label("Export and import", systemImage: "square.and.arrow.up") }
                     }
+                    FlatToolbarItem(.topBarLeading) {
+                        NavigationLink(value: Route.themes) { Label("Themes", systemImage: "paintpalette") }
+                    }
                     FlatToolbarItem(.topBarTrailing) {
                         NavigationLink(value: Route.tags) { Label("Tags", systemImage: "tag") }
                     }
@@ -39,12 +44,12 @@ struct RootView: View {
                         case .tags: TagListScreen()
                         case .tag(let id): TagScreen(id: id)
                         case .transfer: TransferScreen()
+                        case .themes: ThemeScreen(selection: $theme)
                         }
                     }
                     .flatBackButton()
                 }
         }
-        .tint(Primer.accent)
         .sheet(isPresented: $isAdding) {
             QuoteForm(.add) { isAdding = false }
         }

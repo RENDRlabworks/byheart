@@ -1,0 +1,40 @@
+import ByheartKit
+import SwiftUI
+import XCTest
+
+final class ThemeTests: XCTestCase {
+    func testCatalogue() {
+        let expected: [(ByheartTheme, ColorScheme, [UInt32])] = [
+            (.ember, .dark, [0x140E0B, 0x221813, 0xFF6A1A, 0xFFC46B, 0xFBF1E8]),
+            (.tide, .light, [0xEEF5F7, 0xFFFFFF, 0x1F5BD8, 0x2EC4B6, 0x0D1B2A]),
+            (.moss, .dark, [0x0F1511, 0x1A231C, 0xA3E35F, 0xF2D366, 0xEEF4EA]),
+            (.clay, .light, [0xF7F1E8, 0xFFFCF7, 0xC2410C, 0x2F6E5E, 0x1E1A16]),
+            (.dusk, .dark, [0x16112A, 0x231B3F, 0x9277FF, 0xFF7EB8, 0xF4EFFF]),
+            (.fern, .light, [0xEDF6EF, 0xFBFEFB, 0x0B7A52, 0x93E9C0, 0x0D1F16]),
+            (.cherry, .dark, [0x170B0F, 0x27141B, 0xFF3355, 0xFFB3BF, 0xFFF0F3]),
+            (.saffron, .light, [0xFFF8E5, 0xFFFDF7, 0xECA400, 0x2B3990, 0x221B0E]),
+            (.abyss, .dark, [0x06111B, 0x0E1D2B, 0x22C7EE, 0xFF8A78, 0xE7F7FB]),
+            (.bloom, .light, [0xFFF1F6, 0xFFFFFF, 0xD92A75, 0xFF9B42, 0x2B0F1E]),
+        ]
+        XCTAssertEqual(ByheartTheme.allCases, [.system] + expected.map { $0.0 })
+        XCTAssertNil(ByheartTheme.system.palette.scheme)
+        for (theme, scheme, codes) in expected {
+            let palette = theme.palette
+            XCTAssertEqual(palette.scheme, scheme)
+            let colors = codes.map { hex in
+                Color(.sRGB, red: Double(hex >> 16) / 255,
+                      green: Double(hex >> 8 & 255) / 255, blue: Double(hex & 255) / 255)
+            }
+            XCTAssertEqual([palette.canvas, palette.surface, palette.primary, palette.accent, palette.text],
+                           colors, theme.rawValue)
+        }
+    }
+
+    func testInkForLightAndDarkFills() {
+        XCTAssertEqual(ByheartTheme.ember.palette.onPrimary, .black)
+        XCTAssertEqual(ByheartTheme.tide.palette.onPrimary, .white)
+        XCTAssertEqual(ByheartTheme.fern.palette.onAccent, .black)
+        XCTAssertEqual(ByheartTheme.saffron.palette.onAccent, .white)
+        XCTAssertEqual(ByheartTheme.saffron.palette.tint, ByheartTheme.saffron.palette.accent)
+    }
+}
