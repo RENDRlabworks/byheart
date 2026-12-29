@@ -17,7 +17,12 @@ struct ByheartApp: App {
             return
         }
         #endif
+        #if BYHEART_LOCAL_PREVIEW
+        // Use the extension's on-device configuration so both processes share one store.
+        store = Result { try ByheartStore.open(.shareExtension) }
+        #else
         store = Result { try ByheartStore.open(.app) }
+        #endif
     }
 
     var body: some Scene {
@@ -27,12 +32,14 @@ struct ByheartApp: App {
             case .failure(let error): StoreProblemView(error: error)
             }
         }
+        #if !BYHEART_LOCAL_PREVIEW
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { BackgroundSync.schedule() }
         }
         .backgroundTask(.appRefresh(BackgroundSync.identifier)) {
             await BackgroundSync.run()
         }
+        #endif
     }
 }
 

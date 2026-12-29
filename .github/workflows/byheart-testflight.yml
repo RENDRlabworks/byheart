@@ -1,0 +1,86 @@
+name: Byheart TestFlight
+
+on:
+  workflow_dispatch:
+    inputs:
+      upload:
+        description: Upload to TestFlight for internal testing
+        required: true
+        type: boolean
+        default: false
+      icloud:
+        description: Use iCloud (only after deploying the production CloudKit schema)
+        required: true
+        type: boolean
+        default: false
+  push:
+    branches: [codex/byheart-testflight]
+    paths:
+      - .github/workflows/byheart-testflight.yml
+      - byheart/TestFlight/**
+      - byheart/Byheart/**
+      - byheart/Byheart.xcodeproj/**
+      - byheart/Support/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: byheart-testflight-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+    working-directory: byheart
+
+env:
+  USE_ICLOUD: ${{ inputs.icloud && 'true' || 'false' }}
+
+jobs:
+  verify:
+    name: Check the iPhone build
+    runs-on: macos-26
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - name: Check release archive and shared App Group without Apple credentials
+        env:
+          APPLE_TEAM_ID: AAAAAAAAAA
+        run: bash TestFlight/archive.sh
+      - name: Validate export settings and scripts
+        run: |
+          plutil -lint TestFlight/export.plist
+          bash -n TestFlight/upload.sh
+          xcodebuild -help > "$RUNNER_TEMP/xcode-help.txt" 2>&1
+          grep -q testFlightInternalTestingOnly "$RUNNER_TEMP/xcode-help.txt"
+      - name: Run the Byheart unit tests
+        run: |
+          xcodebuild test -quiet -project Byheart.xcodeproj -scheme Byheart \
+            -destination 'platform=iOS Simulator,name=iPhone 17,OS=latest' \
+            -only-testing:ByheartTests CODE_SIGN_IDENTITY=-
+
+  upload:
+    name: Upload to internal TestFlight
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.upload
+    needs: verify
+    runs-on: macos-26
+    timeout-minutes: 35
+    environment: byheart-testflight
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - name: Archive for the Apple team
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: bash TestFlight/archive.sh
+      - name: Cloud sign and upload the internal build
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+        run: bash TestFlight/upload.sh
