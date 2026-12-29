@@ -68,11 +68,14 @@ public struct Backup: Codable, Equatable, Sendable {
     public var tags: [Tag]
     public var quotes: [Quote]
 
-    /// Newest first, so the same library always writes the same file.
+    /// Newest first, so the same library always writes the same file. Compares the milliseconds
+    /// the file keeps, or two quotes saved within one could swap places after an import.
     public init(exportedAt: Date = Date(), tags: [Tag], quotes: [Quote]) {
         self.exportedAt = exportedAt
         self.tags = tags.sorted { $0.name < $1.name }
-        self.quotes = quotes.sorted { ($1.dateAdded, $1.id.uuidString) < ($0.dateAdded, $0.id.uuidString) }
+        self.quotes = quotes.sorted {
+            (Timestamp.milliseconds($1.dateAdded), $1.id.uuidString) < (Timestamp.milliseconds($0.dateAdded), $0.id.uuidString)
+        }
     }
 
     public init(from decoder: Decoder) throws {
@@ -137,8 +140,12 @@ public struct Backup: Codable, Equatable, Sendable {
 /// ISO 8601 in UTC with milliseconds. Built from whole milliseconds, because formatting a
 /// fractional `Date` directly can lose one on every trip through a file.
 enum Timestamp {
+    static func milliseconds(_ date: Date) -> Int64 {
+        Int64((date.timeIntervalSince1970 * 1000).rounded())
+    }
+
     static func string(from date: Date) -> String {
-        let total = Int64((date.timeIntervalSince1970 * 1000).rounded())
+        let total = milliseconds(date)
         let (seconds, millis) = (total.floorDiv(1000), total.floorMod(1000))
         let stamp = Date(timeIntervalSince1970: TimeInterval(seconds)).formatted(.iso8601)
         let padded = String(repeating: "0", count: 3 - String(millis).count) + String(millis)

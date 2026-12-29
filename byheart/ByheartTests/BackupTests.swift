@@ -24,6 +24,17 @@ final class BackupTests: XCTestCase {
         XCTAssertTrue(second.newQuotes(existingIDs: Set(first.quotes.map(\.id)), existingKeys: []).added.isEmpty)
     }
 
+    /// The file keeps milliseconds, so anything finer must not decide the order.
+    func testQuotesSavedInTheSameMillisecondKeepTheirOrder() throws {
+        let newer = quote("Newer", id: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, at: 1_700_000_000.0002)
+        let older = quote("Older", id: UUID(uuidString: "FFFFFFFF-0000-0000-0000-000000000001")!, at: 1_700_000_000.0001)
+        let first = Backup(tags: [], quotes: [newer, older])
+        let read = try Backup(json: first.json())
+        // Rebuilt the way an export after an import is.
+        let second = Backup(exportedAt: first.exportedAt, tags: read.tags, quotes: read.quotes)
+        XCTAssertEqual(try second.json(), try first.json())
+    }
+
     func testTimestampsNeverDrift() {
         for index in 0..<20_000 {
             let date = Date(timeIntervalSince1970: -5_000_000 + Double(index) * 98_765.4321)
