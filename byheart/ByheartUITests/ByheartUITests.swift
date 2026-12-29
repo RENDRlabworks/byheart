@@ -130,7 +130,8 @@ final class ByheartUITests: XCTestCase {
         app.buttons["save"].tap()
         XCTAssertTrue(app.staticTexts["Read this one every January. Updated."].waitForExistence(timeout: 5), "The cursor was not at the end")
         app.buttons["Copy"].tap()
-        XCTAssertTrue(app.buttons["Copied"].waitForExistence(timeout: 2))
+        // The simulator's clipboard can take several seconds to answer the first time.
+        XCTAssertTrue(app.buttons["Copied"].waitForExistence(timeout: 15))
         app.buttons["Delete"].tap()
         XCTAssertTrue(app.buttons["confirm"].waitForExistence(timeout: 5))
         snap("confirm")
@@ -138,14 +139,17 @@ final class ByheartUITests: XCTestCase {
         waitForCount("7 quotes")
     }
 
+    /// Five times and without a pause, because a swipe that only works most of the time is not good enough.
     func testSwipeFromTheEdgeGoesBack() {
         launch("-demo")
         waitForCount("8 quotes")
-        rows.firstMatch.tap()
-        XCTAssertTrue(app.buttons["Copy"].waitForExistence(timeout: 5))
-        swipeFromTheEdge(atHeight: app.frame.midY)
-        waitForCount("8 quotes")
-        XCTAssertTrue(app.buttons["Copy"].waitForNonExistence(timeout: 5))
+        for round in 1...5 {
+            rows.firstMatch.tap()
+            XCTAssertTrue(app.buttons["Copy"].waitForExistence(timeout: 5))
+            swipeFromTheEdge(atHeight: app.frame.midY)
+            XCTAssertTrue(app.buttons["Copy"].waitForNonExistence(timeout: 5), "Swipe \(round) did not go back")
+            waitForCount("8 quotes")
+        }
 
         // There is nothing behind the list, and trying must not leave the app stuck.
         swipeFromTheEdge(atHeight: app.staticTexts["8 quotes"].frame.midY)
