@@ -1,6 +1,6 @@
 # Byheart on TestFlight
 
-Use [Byheart TestFlight](https://github.com/RENDRlabworks/ordna/actions/workflows/byheart-testflight.yml) to build a native iPhone app on a GitHub-hosted Mac. The app and the Safari share extension use the same on-device library. The first build works without a production CloudKit schema. You need an active Apple Developer Program membership and iOS 18 or later.
+Use [Byheart TestFlight](https://github.com/RENDRlabworks/byheart/actions/workflows/byheart-testflight.yml) to build a native iPhone app on a GitHub-hosted Mac. The app and the Safari share extension use the same on-device library. The first build works without a production CloudKit schema. You need an active Apple Developer Program membership and iOS 18 or later.
 
 ## Register the app once
 
@@ -20,7 +20,7 @@ These values follow [Config.xcconfig](Config.xcconfig). If an identifier belongs
 
 ## Protect the signing key
 
-1. In [GitHub → Settings → Environments](https://github.com/RENDRlabworks/ordna/settings/environments), create `byheart-testflight`. Set **Deployment branches and tags → Selected branches and tags** and add a **branch** rule for `main` only. Review who can change main and the release scripts. Consider a required reviewer if another trusted maintainer is available.
+1. In [GitHub → Settings → Environments](https://github.com/RENDRlabworks/byheart/settings/environments), create `byheart-testflight`. Set **Deployment branches and tags → Selected branches and tags** and add a **branch** rule for `main` only. Review who can change main and the release scripts. Consider a required reviewer if another trusted maintainer is available.
 2. In [App Store Connect → Users and Access](https://appstoreconnect.apple.com/access/integrations/api), open **Integrations → App Store Connect API → Team Keys**. The Account Holder may need to request access first. Use a dedicated team key with permission to upload, manage provisioning and use Apple's cloud-managed distribution certificate. An Admin team key has broad access across apps. Use that level only if you accept that scope. Keep the downloaded key in secure storage. Apple allows one download.
 3. Add these four **environment secrets** to the protected GitHub environment. Never put a key in source files, issue comments, chat or workflow inputs. Revoke a compromised key in App Store Connect.
 
@@ -36,7 +36,7 @@ The upload step writes the key to a temporary file on the GitHub-hosted Mac and 
 ## Run from your phone
 
 1. Review the changes and merge the setup into the default branch when ready. GitHub only enables the manual run button once the workflow exists on the default branch.
-2. In [Actions → Byheart TestFlight](https://github.com/RENDRlabworks/ordna/actions/workflows/byheart-testflight.yml), tap **Run workflow**, select **main**, check **Upload to TestFlight for internal testing** and leave **Use iCloud** off. Start the run. Leaving both unchecked runs the checks alone.
+2. In [Actions → Byheart TestFlight](https://github.com/RENDRlabworks/byheart/actions/workflows/byheart-testflight.yml), tap **Run workflow**, select **main**, check **Upload to TestFlight for internal testing** and leave **Use iCloud** off. Start the run. Leaving both unchecked runs the checks alone.
 3. The workflow checks a Release archive for both bundle IDs, build numbers and App Group entitlements, then runs the unit tests. The separate upload job uses the Apple team and Xcode cloud signing. Builds use the workflow run and attempt numbers. Ordinary pushes never upload.
 4. After Apple finishes processing, open **Apps → Byheart → TestFlight → Internal Testing**. Create an internal group, add your own App Store Connect user and add the build. You can enable automatic distribution to that group for future uploads.
 5. Open the invitation on your iPhone in [TestFlight](https://apps.apple.com/app/testflight/id899247664). Install Byheart. Save one quote in the app, then select text in Safari, tap **Share** and choose **Byheart**. Use **More** to enable the extension if needed. Confirm that both quotes appear after reopening Byheart.
