@@ -4,6 +4,7 @@ import SwiftUI
 
 /// The form for adding and editing a quote, in the app and in the share sheet.
 public struct QuoteForm: View {
+    @Environment(\.byheartPalette) private var palette
     public enum Mode {
         case add
         case edit(Quote)
@@ -67,7 +68,7 @@ public struct QuoteForm: View {
                 }
             }
         }
-        .tint(Primer.accent)
+        .tint(palette.tint)
         .interactiveDismissDisabled(draft != original)
         .onAppear {
             choices = Library(context).tagChoices()
@@ -129,7 +130,7 @@ public struct QuoteForm: View {
 
     private func input(_ label: String, _ value: Binding<String>, _ field: Field, prompt: String, lines: ClosedRange<Int>? = nil) -> some View {
         Group {
-            let prompt = Text(prompt).foregroundStyle(Primer.textMuted)
+            let prompt = Text(prompt).foregroundStyle(palette.textMuted)
             if let lines {
                 TextField(label, text: value, prompt: prompt, axis: .vertical).lineLimit(lines).lineSpacing(3)
             } else {
@@ -154,11 +155,11 @@ public struct QuoteForm: View {
     private func duplicateNotice(_ quote: Quote) -> some View {
         Notice(.attention, symbol: "exclamationmark.triangle") {
             Text("You already saved this quote").font(.geist(14, .semibold))
-            Text(TextFold.singleLine(quote.text)).lineLimit(2).foregroundStyle(Primer.textMuted)
+            Text(TextFold.singleLine(quote.text)).lineLimit(2).foregroundStyle(palette.textMuted)
             NavigationLink {
                 QuoteReader(quote).navigationTitle("Saved quote").flatBackButton()
             } label: {
-                Text("View saved quote").font(.geist(14, .medium)).foregroundStyle(Primer.accent).frame(minHeight: 32).contentShape(Rectangle())
+                Text("View saved quote").font(.geist(14, .medium)).foregroundStyle(palette.tint).frame(minHeight: 32).contentShape(Rectangle())
             }
             .accessibilityIdentifier("view-duplicate")
             Button("Save anyway") { save(evenIfSaved: true) }.buttonStyle(PrimerButtonStyle())

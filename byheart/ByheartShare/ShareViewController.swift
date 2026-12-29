@@ -10,21 +10,29 @@ final class ShareViewController: UIViewController {
         super.viewDidLoad()
         Geist.register()
         PrimerChrome.apply()
-        view.backgroundColor = UIColor(Primer.canvas)
+        let palette = ByheartTheme.saved.palette
+        view.backgroundColor = UIColor(palette.canvas)
+        if let scheme = palette.scheme {
+            overrideUserInterfaceStyle = scheme == .dark ? .dark : .light
+        }
         let items = extensionContext?.inputItems.compactMap { $0 as? NSExtensionItem } ?? []
         Task {
             let draft = await SharedItems.draft(from: items)
-            show(draft)
+            show(draft, palette: palette)
         }
     }
 
-    private func show(_ draft: QuoteDraft) {
+    private func show(_ draft: QuoteDraft, palette: ThemePalette) {
         let close: () -> Void = { [weak self] in
             self?.extensionContext?.completeRequest(returningItems: nil)
         }
-        let screen = UIHostingController(rootView: ShareScreen(
+        let root = ShareScreen(
             store: Result { try ByheartStore.open(.shareExtension) }, draft: draft, close: close
-        ))
+        )
+        .environment(\.byheartPalette, palette)
+        .preferredColorScheme(palette.scheme)
+        .tint(palette.tint)
+        let screen = UIHostingController(rootView: root)
         addChild(screen)
         screen.view.frame = view.bounds
         screen.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]

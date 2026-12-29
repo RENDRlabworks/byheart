@@ -69,6 +69,37 @@ final class ByheartUITests: XCTestCase {
         waitForCount("2 quotes")
     }
 
+    func testChoosingAndRestoringTheme() {
+        launch("-demo")
+        waitForCount("8 quotes")
+        app.buttons["chip-life"].tap()
+        waitForCount("3 of 8 quotes")
+        app.buttons["Themes"].tap()
+        let ember = app.buttons["theme-ember"]
+        XCTAssertTrue(ember.waitForExistence(timeout: 5))
+        ember.tap()
+        XCTAssertTrue(ember.isSelected)
+        snap("themes-ember")
+        app.buttons["Back"].firstMatch.tap()
+        waitForCount("3 of 8 quotes")
+        snap("library-ember")
+
+        app.terminate()
+        launch("-demo")
+        waitForCount("8 quotes")
+        app.buttons["Themes"].tap()
+        XCTAssertTrue(ember.waitForExistence(timeout: 5))
+        XCTAssertTrue(ember.isSelected)
+        let tide = app.buttons["theme-tide"]
+        tide.tap()
+        XCTAssertTrue(tide.isSelected)
+        XCTAssertFalse(ember.isSelected)
+        snap("themes-tide")
+        let system = app.buttons["theme-system"]
+        system.tap()
+        XCTAssertTrue(system.isSelected)
+    }
+
     func testSearchAndTagChips() {
         launch("-demo")
         waitForCount("8 quotes")

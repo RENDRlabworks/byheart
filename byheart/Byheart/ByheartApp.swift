@@ -6,6 +6,7 @@ import SwiftUI
 @main
 struct ByheartApp: App {
     @Environment(\.scenePhase) private var scenePhase
+    @AppStorage(ByheartTheme.key, store: ByheartTheme.defaults) private var theme: ByheartTheme = .system
     private let store: Result<ModelContainer, Error>
 
     init() {
@@ -27,10 +28,16 @@ struct ByheartApp: App {
 
     var body: some Scene {
         WindowGroup {
-            switch store {
-            case .success(let container): RootView().modelContainer(container)
-            case .failure(let error): StoreProblemView(error: error)
+            let palette = theme.palette
+            Group {
+                switch store {
+                case .success(let container): RootView(theme: $theme).modelContainer(container)
+                case .failure(let error): StoreProblemView(error: error)
+                }
             }
+            .environment(\.byheartPalette, palette)
+            .preferredColorScheme(palette.scheme)
+            .tint(palette.tint)
         }
         #if !BYHEART_LOCAL_PREVIEW
         .onChange(of: scenePhase) { _, phase in
@@ -62,13 +69,14 @@ enum BackgroundSync {
 }
 
 private struct StoreProblemView: View {
+    @Environment(\.byheartPalette) private var palette
     let error: Error
 
     var body: some View {
         Notice(.danger, symbol: "exclamationmark.octagon") {
             Text("Byheart could not open your library").font(.geist(14, .semibold))
             Text("Nothing was deleted. Restart the app, and if this keeps happening, restart your iPhone.")
-            Text(error.localizedDescription).foregroundStyle(Primer.textMuted)
+            Text(error.localizedDescription).foregroundStyle(palette.textMuted)
         }
         .padding(16)
         .primerScreen()

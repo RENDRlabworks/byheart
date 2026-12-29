@@ -2,40 +2,62 @@ import ByheartCore
 import SwiftUI
 
 public extension View {
-    /// Shared base for every screen: canvas, Geist, blue links and a hairline under the title bar.
-    func primerScreen() -> some View {
-        frame(maxWidth: .infinity, maxHeight: .infinity)
-            .overlay(alignment: .top) { Hairline() }
-            .background(Primer.canvas)
-            .font(.geist(16))
-            .foregroundStyle(Primer.text)
-            .tint(Primer.accent)
-            .navigationBarTitleDisplayMode(.inline)
+    func primerScreen() -> some View { modifier(ScreenStyle()) }
+
+    func primerBox(fill: Color? = nil, border: Color? = nil, width: CGFloat = 1) -> some View {
+        modifier(BoxStyle(fill: fill, border: border, width: width))
     }
 
-    /// A 1px bordered container with 6px corners.
-    func primerBox(fill: Color = Primer.canvas, border: Color = Primer.border, width: CGFloat = 1) -> some View {
-        let shape = RoundedRectangle(cornerRadius: Primer.radius, style: .circular)
-        return background(fill)
-            .clipShape(shape)
-            .overlay { shape.strokeBorder(border, lineWidth: width) }
-    }
-
-    /// Taps on the padding call `focus`. Taps on the text itself are left alone, so the cursor lands where tapped.
+    /// Taps in the padding focus the field. Text taps still position the cursor.
     func primerField(isFocused: Bool, focus: @escaping () -> Void) -> some View {
         padding(.horizontal, 12)
             .padding(.vertical, 10)
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             .background { Color.clear.contentShape(Rectangle()).onTapGesture(perform: focus) }
-            .primerBox(border: isFocused ? Primer.accentFill : Primer.border, width: isFocused ? 2 : 1)
+            .modifier(BoxStyle(fill: nil, border: nil, width: isFocused ? 2 : 1, focused: isFocused))
+    }
+}
+
+private struct ScreenStyle: ViewModifier {
+    @Environment(\.byheartPalette) private var palette
+
+    func body(content: Content) -> some View {
+        content
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .overlay(alignment: .top) { Hairline() }
+            .background(palette.canvas)
+            .font(.geist(16))
+            .foregroundStyle(palette.text)
+            .tint(palette.tint)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(palette.canvas, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
+    }
+}
+
+private struct BoxStyle: ViewModifier {
+    @Environment(\.byheartPalette) private var palette
+    let fill: Color?
+    let border: Color?
+    let width: CGFloat
+    var focused = false
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: Primer.radius, style: .circular)
+        let stroke = focused ? palette.tint : (border ?? palette.border)
+        content
+            .background(fill ?? palette.surface)
+            .clipShape(shape)
+            .overlay { shape.strokeBorder(stroke, lineWidth: width) }
     }
 }
 
 public struct Hairline: View {
+    @Environment(\.byheartPalette) private var palette
     public init() {}
 
     public var body: some View {
-        Primer.border.frame(height: 1).accessibilityHidden(true)
+        palette.border.frame(height: 1).accessibilityHidden(true)
     }
 }
 
@@ -55,6 +77,7 @@ public struct PrimerButtonStyle: ButtonStyle {
     }
 
     private struct ButtonBody: View {
+        @Environment(\.byheartPalette) private var palette
         @Environment(\.isEnabled) private var isEnabled
         let configuration: ButtonStyleConfiguration
         let kind: Kind
@@ -67,7 +90,7 @@ public struct PrimerButtonStyle: ButtonStyle {
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
                 .frame(maxWidth: fillsWidth ? .infinity : nil, minHeight: 44)
-                .primerBox(fill: fill, border: isFilled ? .clear : Primer.border)
+                .primerBox(fill: fill, border: isFilled ? .clear : palette.border)
                 .opacity(isFilled && configuration.isPressed ? 0.85 : 1)
                 .contentShape(Rectangle())
         }
@@ -75,20 +98,21 @@ public struct PrimerButtonStyle: ButtonStyle {
         private var isFilled: Bool { isEnabled && (kind == .primary || kind == .dangerPrimary) }
 
         private var ink: Color {
-            guard isEnabled else { return Primer.textDisabled }
+            guard isEnabled else { return palette.textDisabled }
             return switch kind {
-            case .standard: Primer.text
+            case .standard: palette.text
             case .danger: Primer.danger
-            case .primary, .dangerPrimary: .white
+            case .primary: palette.onPrimary
+            case .dangerPrimary: .white
             }
         }
 
         private var fill: Color {
-            guard isEnabled else { return Primer.control }
+            guard isEnabled else { return palette.control }
             return switch kind {
-            case .primary: Primer.accentFill
+            case .primary: palette.primary
             case .dangerPrimary: Primer.dangerFill
-            case .standard, .danger: configuration.isPressed ? Primer.controlPressed : Primer.control
+            case .standard, .danger: configuration.isPressed ? palette.controlPressed : palette.control
             }
         }
     }
@@ -96,13 +120,14 @@ public struct PrimerButtonStyle: ButtonStyle {
 
 /// List rows tint while pressed instead of fading.
 public struct RowButtonStyle: ButtonStyle {
+    @Environment(\.byheartPalette) private var palette
     public init() {}
 
     public func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
-            .background(configuration.isPressed ? Primer.canvasSubtle : .clear)
+            .background(configuration.isPressed ? palette.controlPressed : .clear)
     }
 }
 
@@ -130,7 +155,7 @@ public struct FlatToolbarItem<Content: View>: ToolbarContent {
 }
 
 public extension View {
-    /// Swaps the glass back button of iOS 26 for a plain blue chevron. Older versions already draw one.
+    /// Swaps the glass back button of iOS 26 for a plain chevron. Older versions already draw one.
     @ViewBuilder
     func flatBackButton() -> some View {
         if #available(iOS 26.0, *), SwipeTrial.mode != "system" {
@@ -235,13 +260,13 @@ private struct BackButton: View {
 }
 
 public extension SearchQuery {
-    /// `text` with a soft yellow background behind every match.
-    func highlighted(_ text: String, ink: Color? = nil) -> AttributedString {
+    /// `text` with each match set in the current accent colour.
+    func highlighted(_ text: String, palette: ThemePalette) -> AttributedString {
         segments(in: text).reduce(into: AttributedString()) { result, segment in
             var piece = AttributedString(segment.text)
             if segment.isMatch {
-                piece.backgroundColor = Primer.highlight
-                piece.foregroundColor = ink
+                piece.backgroundColor = palette.accent
+                piece.foregroundColor = palette.onAccent
             }
             result += piece
         }
@@ -250,6 +275,7 @@ public extension SearchQuery {
 
 /// A tag drawn like a GitHub issue label.
 public struct TagPill: View {
+    @Environment(\.byheartPalette) private var palette
     @Environment(\.colorScheme) private var scheme
     let name: String
     let hex: String
@@ -266,7 +292,7 @@ public struct TagPill: View {
     public var body: some View {
         let style = LabelColors(RGB(hex: hex) ?? Self.fallback, dark: scheme == .dark)
         HStack(spacing: 4) {
-            Text(query.highlighted(name, ink: Primer.text)).lineLimit(1)
+            Text(query.highlighted(name, palette: palette)).lineLimit(1)
             if isRemovable {
                 Image(systemName: "xmark").imageScale(.small).accessibilityHidden(true)
             }
@@ -290,6 +316,7 @@ public extension Color {
 
 /// A coloured notice, Primer's "flash".
 public struct Notice<Content: View>: View {
+    @Environment(\.byheartPalette) private var palette
     public enum Kind { case attention, danger, plain }
 
     let kind: Kind
@@ -317,7 +344,7 @@ public struct Notice<Content: View>: View {
         switch kind {
         case .attention: Primer.attention
         case .danger: Primer.danger
-        case .plain: Primer.textMuted
+        case .plain: palette.textMuted
         }
     }
 
@@ -325,7 +352,7 @@ public struct Notice<Content: View>: View {
         switch kind {
         case .attention: Primer.attentionSoft
         case .danger: Primer.dangerSoft
-        case .plain: Primer.canvasSubtle
+        case .plain: palette.subtle
         }
     }
 
@@ -333,7 +360,7 @@ public struct Notice<Content: View>: View {
         switch kind {
         case .attention: Primer.attentionBorder
         case .danger: Primer.dangerBorder
-        case .plain: Primer.border
+        case .plain: palette.border
         }
     }
 }

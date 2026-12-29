@@ -4,6 +4,10 @@ An iPhone app for saving, tagging and quickly finding quotes from books, talks a
 
 Requires iOS 18 or later. For a native preview without installing Xcode, use [TestFlight with GitHub Actions](TESTFLIGHT.md). The first internal build stores quotes locally and supports sharing from Safari.
 
+## Themes
+
+Tap the palette in the library toolbar. Choose Ember, Tide, Moss, Clay, Dusk, Fern, Cherry, Saffron, Abyss or Bloom to apply it immediately. System follows your iPhone’s appearance and is the default. The app and share extension remember the choice on this device. Changing it leaves quotes and tag colours alone.
+
 ## Run locally with Xcode 26 or later
 
 1. Create `Local.xcconfig` next to this file with your team: `DEVELOPMENT_TEAM = ABCDE12345`. Git ignores it.
@@ -17,7 +21,7 @@ iCloud needs a paid Apple Developer account. To use other identifiers, change `B
 ## How it fits together
 
 - `ByheartKit/Sources/ByheartCore` is plain Swift: search and highlighting, label colours, duplicate matching, backup files, and reading what Books and Safari share.
-- `ByheartKit/Sources/ByheartKit` has the SwiftData models, `Library` (every change goes through it), the Primer theme, and the quote form both targets show.
+- `ByheartKit/Sources/ByheartKit` has the SwiftData models, `Library` (every change goes through it), the shared theme palettes, and the quote form both targets show.
 - `Byheart` is the app. `ByheartShare` is the share extension.
 
 Three things worth knowing before changing anything:
