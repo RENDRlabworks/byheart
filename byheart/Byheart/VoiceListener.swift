@@ -60,8 +60,8 @@ final class VoiceListener: VoiceInput {
                 heard = transcript.text
                 if isLast { return try words(or: .nothingHeard) }
             case .failed(let code):
-                // 1110 is "no speech detected".
-                return try words(or: phase == .writing || code == 1110 ? .nothingHeard : .stopped)
+                // 201 is "Siri and Dictation are disabled", and 1110 is "no speech detected".
+                return try words(or: code == 201 ? .dictationOff : phase == .writing || code == 1110 ? .nothingHeard : .stopped)
             case .interrupted:
                 return try words(or: .stopped)
             case .waitedLongEnough:

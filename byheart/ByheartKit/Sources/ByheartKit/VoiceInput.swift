@@ -16,7 +16,8 @@ public protocol VoiceInput: AnyObject {
 }
 
 public enum VoiceProblem: Error {
-    case notAllowed, unavailable, nothingHeard, stopped
+    /// `dictationOff`: speech recognition does not work without Dictation or Siri turned on.
+    case notAllowed, dictationOff, unavailable, nothingHeard, stopped
 }
 
 public extension EnvironmentValues {

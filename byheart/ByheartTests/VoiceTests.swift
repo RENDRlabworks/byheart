@@ -119,6 +119,13 @@ final class VoiceTests: XCTestCase {
                 }
             }
             XCTAssertGreaterThan(shown, 150, "Too little to see")
+
+            let credit = CGRect(x: 16, y: 56, width: 150, height: 36)
+            for x in stride(from: credit.minX - 6, through: credit.maxX + 6, by: 3) {
+                for y in stride(from: credit.minY, through: credit.maxY, by: 3) {
+                    XCTAssertNil(Halftone.radius(x: x, y: y, width: 370, height: 108, time: 12, seed: seed, words: credit))
+                }
+            }
         }
     }
 }

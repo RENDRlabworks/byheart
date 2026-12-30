@@ -6,9 +6,12 @@ public enum Halftone {
     public static let step = 6.0
     private static let largest = 0.6
 
-    /// The radius of the dot at a point, or nil where nothing shows. `seed` picks the shape of the cloud.
-    public static func radius(x: Double, y: Double, width: Double, height: Double, time: Double, seed: Double) -> Double? {
-        let edge = ease((x / width - 0.26) / 0.5) * ease(y / height / 0.62)
+    /// The radius of the dot at a point, or nil where nothing shows. `seed` picks the shape of the cloud,
+    /// and dots keep their distance from `words`.
+    public static func radius(x: Double, y: Double, width: Double, height: Double, time: Double, seed: Double, words: CGRect = .null) -> Double? {
+        let across = max(words.minX - x, x - words.maxX, 0), down = max(words.minY - y, y - words.maxY, 0)
+        let distance = (across * across + down * down).squareRoot()
+        let edge = ease((x / width - 0.26) / 0.5) * ease(y / height / 0.62) * ease((distance - 6) / 32)
         guard edge > 0 else { return nil }
         let u = x / 88 + seed, v = y / 88 + seed
         let cloud = 0.72 * smooth(u + time * 0.1, v + time * 0.05) + 0.28 * smooth(u * 2.1 - time * 0.07 + 9, v * 2.1 + time * 0.11 + 4)

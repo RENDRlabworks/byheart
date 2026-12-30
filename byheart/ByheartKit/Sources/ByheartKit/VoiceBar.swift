@@ -21,6 +21,9 @@ struct VoiceBar<Field: View>: View {
     @State private var ripple: Date?
     @State private var note: String?
     @State private var isBlocked = false
+    @State private var isStarting = false
+    /// Four lines.
+    @ScaledMetric private var heardHeight = 110.0
 
     var body: some View {
         let phase = voice.phase
@@ -46,13 +49,16 @@ struct VoiceBar<Field: View>: View {
         VStack(alignment: .leading, spacing: 16) {
             Group {
                 if phase == .idle {
-                    field
+                    field.frame(maxWidth: .infinity, minHeight: 72, alignment: .topLeading)
                 } else {
-                    HeardWords(before: text, heard: voice.heard, phase: phase)
+                    // Always as tall, or every new line would push the buttons away from under a finger.
+                    LatestLines(height: heardHeight) {
+                        HeardWords(before: text, heard: voice.heard, phase: phase)
+                    }
+                    .clipped()
                 }
             }
             .font(.geist(18, .medium))
-            .frame(maxWidth: .infinity, minHeight: 72, alignment: .topLeading)
             HStack(spacing: 8) {
                 status(phase)
                 Spacer(minLength: 0)
@@ -73,7 +79,7 @@ struct VoiceBar<Field: View>: View {
     private func status(_ phase: DotField.Phase) -> some View {
         Group {
             switch phase {
-            case .idle: Text(note ?? "Tap to talk").foregroundStyle(palette.textMuted)
+            case .idle: Text(isStarting ? "Getting ready" : note ?? "Tap to talk").foregroundStyle(palette.textMuted)
             case .writing: Text("Writing").statusChip(palette)
             case .listening:
                 TimelineView(.periodic(from: phaseStart, by: 1)) { timeline in
@@ -91,7 +97,10 @@ struct VoiceBar<Field: View>: View {
     private func controls(_ phase: DotField.Phase) -> some View {
         let pop = AnyTransition.asymmetric(insertion: .scale(scale: reduceMotion ? 1 : 0.9).combined(with: .opacity), removal: .identity)
         if phase == .idle {
-            Button(action: talk) { Label("Talk", systemImage: "waveform") }.buttonStyle(VoiceButtonStyle()).transition(pop)
+            Button(action: talk) { Label("Talk", systemImage: "waveform") }
+                .buttonStyle(VoiceButtonStyle())
+                .disabled(isStarting)
+                .transition(pop)
         } else {
             Button { voice.finish() } label: { Label("Finish", systemImage: "mic") }
                 .buttonStyle(VoiceButtonStyle())
@@ -118,7 +127,9 @@ struct VoiceBar<Field: View>: View {
         willListen()
         note = nil
         isBlocked = false
+        isStarting = true
         Task {
+            defer { isStarting = false }
             do {
                 let words = try await voice.listen()
                 text = Transcript.join(text, words)
@@ -128,6 +139,8 @@ struct VoiceBar<Field: View>: View {
             } catch is CancellationError {
             } catch VoiceProblem.notAllowed {
                 isBlocked = true
+            } catch VoiceProblem.dictationOff {
+                say("Turn on Dictation in iPhone Settings first")
             } catch VoiceProblem.nothingHeard {
                 say("Nothing heard")
             } catch VoiceProblem.unavailable {
@@ -168,6 +181,23 @@ private struct VoiceButtonStyle: ButtonStyle {
             .contentShape(Rectangle())
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .animation(.easeOut(duration: 0.16), value: configuration.isPressed)
+    }
+}
+
+/// Shows the end of its content when that does not fit.
+private struct LatestLines: Layout {
+    let height: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
+        CGSize(width: proposal.width ?? 0, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
+        let proposal = ProposedViewSize(width: bounds.width, height: nil)
+        for subview in subviews {
+            let top = min(bounds.minY, bounds.maxY - subview.sizeThatFits(proposal).height)
+            subview.place(at: CGPoint(x: bounds.minX, y: top), proposal: proposal)
+        }
     }
 }
 
@@ -267,9 +297,13 @@ private struct DotFieldView: View {
             ))
         }
         let glow = Gradient(colors: [palette.primary.opacity(0.14 * box.field.energy), palette.primary.opacity(0)])
-        context.fill(
-            Path(CGRect(origin: .zero, size: size)),
-            with: .radialGradient(glow, center: CGPoint(x: size.width / 2, y: size.height), startRadius: 0, endRadius: size.width * 0.4)
+        // Stretched sideways, so it has faded out before it reaches the top.
+        var wide = context
+        wide.translateBy(x: size.width / 2, y: size.height)
+        wide.scaleBy(x: size.width * 0.4 / size.height, y: 1)
+        wide.fill(
+            Path(CGRect(x: -size.height, y: -size.height, width: size.height * 2, height: size.height)),
+            with: .radialGradient(glow, center: .zero, startRadius: 0, endRadius: size.height)
         )
         for (index, path) in shades.enumerated() {
             context.fill(path, with: .color(palette.primary.opacity(Double(index + 1) / Double(shades.count))))

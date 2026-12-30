@@ -7,6 +7,7 @@ struct DailyCard: View {
     @Environment(\.byheartPalette) private var palette
     @Environment(\.dynamicTypeSize) private var typeSize
     let entry: QuoteEntry
+    @State private var creditSize = CGSize.zero
 
     var body: some View {
         NavigationLink(value: Route.quote(entry.uuid)) {
@@ -24,12 +25,13 @@ struct DailyCard: View {
                     if !entry.source.isEmpty { Text(entry.source).font(.geist(13)) }
                 }
                 .lineLimit(2)
+                .onGeometryChange(for: CGSize.self) { $0.size } action: { creditSize = $0 }
                 .padding(.trailing, 72)
                 .frame(maxWidth: .infinity, minHeight: 36, alignment: .bottomLeading)
                 .padding(.top, 52)
                 .padding([.horizontal, .bottom], 16)
-                // Only behind the credit, so the dots never run into the quote.
-                .background { DriftingHalftone(color: palette.art, seed: Halftone.seed(for: entry.uuid)) }
+                // Only down here, so the dots never run into the quote.
+                .background { DriftingHalftone(color: palette.art, seed: Halftone.seed(for: entry.uuid), creditSize: creditSize) }
             }
             .multilineTextAlignment(.leading)
             .foregroundStyle(palette.onPrimary)
@@ -53,6 +55,7 @@ private struct DriftingHalftone: View {
     @Environment(\.scenePhase) private var scenePhase
     let color: Color
     let seed: Double
+    let creditSize: CGSize
 
     @State private var start = Date.now
     @State private var isOnScreen = true
@@ -61,12 +64,15 @@ private struct DriftingHalftone: View {
         TimelineView(.animation(minimumInterval: 1.0 / 24, paused: reduceMotion || !isOnScreen || scenePhase != .active)) { timeline in
             let time = reduceMotion ? 0 : timeline.date.timeIntervalSince(start) / 2
             Canvas { context, size in
+                let words = CGRect(origin: CGPoint(x: 16, y: size.height - 16 - creditSize.height), size: creditSize)
                 var dots = Path()
                 for x in stride(from: Halftone.step / 2, to: size.width + Halftone.step, by: Halftone.step) {
                     // From the bottom up, so the last row always sits the same way on the edge.
                     for up in stride(from: Halftone.step / 2, to: size.height, by: Halftone.step) {
                         let y = size.height - up
-                        guard let radius = Halftone.radius(x: x, y: y, width: size.width, height: size.height, time: time, seed: seed) else { continue }
+                        guard let radius = Halftone.radius(
+                            x: x, y: y, width: size.width, height: size.height, time: time, seed: seed, words: words
+                        ) else { continue }
                         dots.addEllipse(in: CGRect(x: x - radius, y: y - radius, width: radius * 2, height: radius * 2))
                     }
                 }

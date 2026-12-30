@@ -273,7 +273,10 @@ final class ByheartUITests: XCTestCase {
         // Stopping keeps what was there. Talking again adds to it.
         app.buttons["Talk"].tap()
         waitForWords("The only")
+        let place = app.buttons["Finish"].frame
         snap("voice-adding")
+        waitForWords("be one.")
+        XCTAssertEqual(app.buttons["Finish"].frame, place, "The buttons moved while talking")
         app.buttons["Stop without saving"].tap()
         XCTAssertTrue(app.buttons["Talk"].waitForExistence(timeout: 5))
         XCTAssertEqual(field("quote-input").value as? String, "The only way to have a friend is to be one.")
@@ -294,7 +297,7 @@ final class ByheartUITests: XCTestCase {
         XCTAssertEqual(field("quote-input").value as? String, "Typed instead")
     }
 
-    /// Nobody speaks here, so this only shows that iOS asks, and that the real listener starts and stops without crashing.
+    /// Nobody speaks here, so this only shows that iOS asks, and that the real listener says how it went without crashing.
     func testRealListener() {
         launch("-demo-empty", "-demo-voice-real")
         app.buttons["Add quote"].firstMatch.tap()
@@ -305,14 +308,20 @@ final class ByheartUITests: XCTestCase {
             allow.tap()
             sleep(2)
         }
+        let outcome = app.staticTexts.matching(NSPredicate(
+            format: "label BEGINSWITH 'Listening ' OR label BEGINSWITH 'Voice ' OR label BEGINSWITH 'Turn on' OR label == 'Nothing heard'"
+        )).firstMatch
+        XCTAssertTrue(outcome.waitForExistence(timeout: 30), "Nothing says how it went")
+        print("Real listener: \(outcome.label)")
         snap("voice-real")
-        let stop = app.buttons["Stop without saving"]
-        if stop.waitForExistence(timeout: 5) {
-            sleep(2)
-            if stop.exists { stop.tap() }
-        }
-        XCTAssertTrue(app.buttons["Talk"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.staticTexts["Byheart cannot hear you"].exists)
+        let finish = app.buttons["Finish"]
+        if finish.exists {
+            sleep(2)
+            if finish.exists { finish.tap() }
+            XCTAssertTrue(app.buttons["Talk"].waitForExistence(timeout: 10))
+            snap("voice-real-after")
+        }
         write("Still works", in: "quote-input")
     }
 
