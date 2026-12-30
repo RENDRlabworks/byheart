@@ -11,9 +11,7 @@ struct TopicScreen: View {
     @AppStorage(DailyQuote.topicsKey, store: ByheartTheme.defaults) private var picks = TopicPicks()
 
     var body: some View {
-        let counts = catalog.quotes.reduce(into: [:]) { counts, quote in
-            for topic in quote.topics { counts[topic, default: 0] += 1 }
-        }
+        let counts = counts
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 Text("Pick the kinds of quotes you like to receive. With none picked, you get some of everything.")
@@ -39,6 +37,10 @@ struct TopicScreen: View {
         .navigationTitle("Topics")
         .sensoryFeedback(.selection, trigger: picks)
         .onChange(of: picks) { changed() }
+    }
+
+    private var counts: [String: Int] {
+        Dictionary(catalog.quotes.flatMap(\.topics).map { ($0, 1) }, uniquingKeysWith: +)
     }
 
     private func row(_ topic: Catalog.Topic, count: Int) -> some View {
