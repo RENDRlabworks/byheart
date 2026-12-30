@@ -6,7 +6,16 @@ Requires iOS 18 or later. For a native preview without installing Xcode, use [Te
 
 ## Themes
 
-Tap the palette in the library toolbar. Choose Ember, Tide, Moss, Clay, Dusk, Fern, Cherry, Saffron, Abyss or Bloom to apply it immediately. System follows your iPhone’s appearance and is the default. The app and share extension remember the choice on this device. Changing it leaves quotes and tag colours alone.
+Open Settings, then Theme. Choose Ember, Tide, Moss, Clay, Dusk, Fern, Cherry, Saffron, Abyss or Bloom to apply it immediately. System follows your iPhone’s appearance and is the default. The app and share extension remember the choice on this device. Changing it leaves quotes and tag colours alone.
+
+## Settings and safekeeping
+
+The gear in the library toolbar opens Settings: theme, quote of the day, export and import, Recently Deleted, help and the version.
+
+- **Quote of the day** gives every quote a turn before any repeats. It shows at the top of the library and, if you turn it on, as a daily notification. The next 30 are always waiting, so opening the app once a month keeps them coming.
+- **Recently Deleted** keeps a deleted quote for 30 days. Exports leave these out, and importing a file puts back any that are in it.
+- **Backup reminder:** builds without iCloud suggest an export once there are five quotes, and again after 30 days if anything new was added.
+- Press and hold a quote to copy, share, favorite, edit or delete it from the list.
 
 ## Run locally with Xcode 26 or later
 
@@ -35,7 +44,7 @@ Three things worth knowing before changing anything:
 JSON holds every quote and tag and is safe to import twice: quotes are matched by `id`, then by wording, and anything already saved is skipped. Only `text` is required, so a file written by hand works too:
 
 ```json
-{ "quotes": [{ "text": "Simplify, simplify.", "author": "Thoreau", "tags": ["simplicity"] }] }
+{ "quotes": [{ "text": "Simplify, simplify.", "author": "Thoreau", "tags": ["simplicity"], "favorite": true }] }
 ```
 
 Markdown is for reading elsewhere and cannot be imported.

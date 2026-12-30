@@ -16,10 +16,23 @@ public struct Library {
 
     // MARK: Reading
 
+    /// The library as the reader sees it, without what is in Recently Deleted.
     public static var newestFirst: FetchDescriptor<Quote> {
-        var descriptor = FetchDescriptor<Quote>(sortBy: [SortDescriptor(\.dateAdded, order: .reverse)])
+        descriptor(#Predicate<Quote> { $0.dateDeleted == nil })
+    }
+
+    public static var recentlyDeleted: FetchDescriptor<Quote> {
+        descriptor(#Predicate<Quote> { $0.dateDeleted != nil })
+    }
+
+    private static func descriptor(_ predicate: Predicate<Quote>? = nil) -> FetchDescriptor<Quote> {
+        var descriptor = FetchDescriptor<Quote>(predicate: predicate, sortBy: [SortDescriptor(\.dateAdded, order: .reverse)])
         descriptor.relationshipKeyPathsForPrefetching = [\.tags]
         return descriptor
+    }
+
+    public func quote(_ id: UUID) -> Quote? {
+        try? context.fetch(FetchDescriptor<Quote>(predicate: #Predicate<Quote> { $0.uuid == id })).first
     }
 
     public static func tagCounts(in quotes: [Quote]) -> [UUID: Int] {
@@ -50,7 +63,7 @@ public struct Library {
 
     /// True when another process, meaning the share extension, saved quotes this context has not loaded.
     public func isBehind(showing count: Int) -> Bool {
-        let stored = try? ModelContext(context.container).fetchCount(FetchDescriptor<Quote>())
+        let stored = try? ModelContext(context.container).fetchCount(FetchDescriptor<Quote>(predicate: #Predicate<Quote> { $0.dateDeleted == nil }))
         return stored != nil && stored != count
     }
 
@@ -78,8 +91,29 @@ public struct Library {
         }
     }
 
-    public func delete(_ quote: Quote) throws {
-        try saving { context.delete(quote) }
+    public func setFavorite(_ isFavorite: Bool, for quote: Quote) throws {
+        try saving { quote.isFavorite = isFavorite }
+    }
+
+    /// Moves the quote to Recently Deleted, where it stays for `Trash.days`.
+    public func delete(_ quote: Quote, now: Date = .now) throws {
+        try saving { quote.dateDeleted = now }
+    }
+
+    public func putBack(_ quote: Quote) throws {
+        try saving { quote.dateDeleted = nil }
+    }
+
+    /// Removes quotes for good: those whose wait is over, or everything in Recently Deleted.
+    public func emptyTrash(onlyExpired: Bool, now: Date = .now) throws {
+        let gone = try context.fetch(Self.recentlyDeleted).filter { quote in
+            guard let deleted = quote.dateDeleted else { return false }
+            return !onlyExpired || Trash.daysLeft(since: deleted, now: now) == 0
+        }
+        guard !gone.isEmpty else { return }
+        try saving {
+            for quote in gone { context.delete(quote) }
+        }
     }
 
     private func apply(_ draft: QuoteDraft, to quote: Quote, using shelf: inout TagShelf) {
@@ -102,7 +136,8 @@ public struct Library {
 
     public func delete(_ tag: Tag) throws {
         try saving {
-            for quote in try context.fetch(Self.newestFirst) where quote.has(tag) {
+            // Quotes in Recently Deleted count too, or they would come back with a tag that is gone.
+            for quote in try context.fetch(Self.descriptor()) where quote.has(tag) {
                 quote.tags?.removeAll { $0.uuid == tag.uuid }
             }
             context.delete(tag)
@@ -115,7 +150,7 @@ public struct Library {
     }
 
     private func move(from tag: Tag, to target: Tag) throws {
-        for quote in try context.fetch(Self.newestFirst) where quote.has(tag) {
+        for quote in try context.fetch(Self.descriptor()) where quote.has(tag) {
             quote.tags?.removeAll { $0.uuid == tag.uuid }
             if !quote.has(target) { quote.tags?.append(target) }
         }
@@ -144,7 +179,7 @@ public struct Library {
             quotes: try context.fetch(Self.newestFirst).map { quote in
                 Backup.Quote(
                     id: quote.uuid, text: quote.text, author: quote.author, source: quote.source, page: quote.page,
-                    note: quote.note, tags: quote.sortedTags.map(\.name), dateAdded: quote.dateAdded
+                    note: quote.note, tags: quote.sortedTags.map(\.name), dateAdded: quote.dateAdded, favorite: quote.isFavorite
                 )
             }
         )
@@ -156,6 +191,7 @@ public struct Library {
     }
 
     /// Adds what is missing and never changes or removes what is already saved.
+    /// A quote that is in Recently Deleted counts as missing and is put back.
     public func restore(_ backup: Backup) throws -> ImportResult {
         try saving {
             let saved = try context.fetch(Self.newestFirst)
@@ -167,9 +203,15 @@ public struct Library {
             for tag in backup.tags where !TagName.clean(tag.name).isEmpty {
                 _ = shelf.tag(named: tag.name, colorHex: tag.color)
             }
+            let deleted = try Dictionary(context.fetch(Self.recentlyDeleted).map { ($0.uuid, $0) }, uniquingKeysWith: { first, _ in first })
             for item in plan.added {
+                if let quote = deleted[item.id] {
+                    quote.dateDeleted = nil
+                    continue
+                }
                 let quote = Quote(uuid: item.id, dateAdded: item.dateAdded)
                 context.insert(quote)
+                quote.isFavorite = item.favorite
                 let draft = QuoteDraft(text: item.text, author: item.author, source: item.source, page: item.page, note: item.note, tags: item.tags)
                 apply(draft.cleaned, to: quote, using: &shelf)
             }

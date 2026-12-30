@@ -2,6 +2,7 @@ import ByheartCore
 import ByheartKit
 import SwiftData
 import SwiftUI
+import UIKit
 
 struct TransferScreen: View {
     @Environment(\.byheartPalette) private var palette
@@ -15,9 +16,17 @@ struct TransferScreen: View {
         case failure(String)
     }
 
+    private struct Export: Identifiable {
+        let file: URL
+        let isBackup: Bool
+        var id: URL { file }
+    }
+
     @Environment(\.modelContext) private var context
-    @Query private var quotes: [Quote]
+    @Query(Library.newestFirst) private var quotes: [Quote]
+    @AppStorage(BackupReminder.lastExportKey, store: ByheartTheme.defaults) private var lastExport = 0.0
     @State private var files: Files?
+    @State private var exporting: Export?
     @State private var isPicking = false
     @State private var outcome: Outcome?
 
@@ -30,8 +39,9 @@ struct TransferScreen: View {
                 case nil: EmptyView()
                 }
                 section("Export", quotes.isEmpty ? "There are no quotes to export yet." : "JSON holds everything and can be imported again. Markdown is for reading elsewhere.") {
-                    export("Export JSON", files?.json)
-                    export("Export Markdown", files?.markdown)
+                    export("Export JSON", files?.json, isBackup: true)
+                    export("Export Markdown", files?.markdown, isBackup: false)
+                    Text(status).font(.geist(13)).foregroundStyle(palette.textMuted).accessibilityIdentifier("last-export")
                 }
                 section("Import", "Pick a Byheart JSON file. Quotes you already have are skipped, and nothing is changed or removed.") {
                     Button("Import JSON") { isPicking = true }
@@ -43,6 +53,15 @@ struct TransferScreen: View {
         .primerScreen()
         .navigationTitle("Export and import")
         .task(id: quotes.count) { writeFiles() }
+        .sheet(item: $exporting) { export in
+            ShareSheet(file: export.file) { isDone in
+                // Only a JSON file can bring the library back, so only that counts as a backup.
+                if isDone, export.isBackup { lastExport = Date.now.timeIntervalSince1970 }
+                exporting = nil
+            }
+            .ignoresSafeArea()
+            .presentationDetents([.medium, .large])
+        }
         .fileImporter(isPresented: $isPicking, allowedContentTypes: [.json]) { result in
             outcome = read(result)
             if let outcome { announce(outcome) }
@@ -57,13 +76,15 @@ struct TransferScreen: View {
         }
     }
 
-    @ViewBuilder
-    private func export(_ title: String, _ file: URL?) -> some View {
-        if let file {
-            ShareLink(item: file) { Text(title) }.buttonStyle(PrimerButtonStyle(fillsWidth: true))
-        } else {
-            Button(title) {}.buttonStyle(PrimerButtonStyle(fillsWidth: true)).disabled(true)
-        }
+    private func export(_ title: String, _ file: URL?, isBackup: Bool) -> some View {
+        Button(title) { exporting = file.map { Export(file: $0, isBackup: isBackup) } }
+            .buttonStyle(PrimerButtonStyle(fillsWidth: true))
+            .disabled(file == nil)
+    }
+
+    private var status: String {
+        guard let date = Date(stamp: lastExport) else { return "No JSON export yet." }
+        return "Last JSON export: \(date.formatted(date: .long, time: .shortened))"
     }
 
     private func writeFiles() {
@@ -111,4 +132,18 @@ struct TransferScreen: View {
         case .success(let message), .failure(let message): AccessibilityNotification.Announcement(message).post()
         }
     }
+}
+
+/// The system share sheet. `ShareLink` shows the same one but never says whether anything was saved.
+private struct ShareSheet: UIViewControllerRepresentable {
+    let file: URL
+    let onFinish: (Bool) -> Void
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        let sheet = UIActivityViewController(activityItems: [file], applicationActivities: nil)
+        sheet.completionWithItemsHandler = { _, isDone, _, _ in onFinish(isDone) }
+        return sheet
+    }
+
+    func updateUIViewController(_ sheet: UIActivityViewController, context: Context) {}
 }

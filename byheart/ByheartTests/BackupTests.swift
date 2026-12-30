@@ -13,13 +13,14 @@ final class BackupTests: XCTestCase {
             tags: [.init(name: "unused", color: "cfd3d7"), .init(name: "life", color: "0e8a16")],
             quotes: (0..<200).map { index in
                 Backup.Quote(id: UUID(), text: tricky + "\(index)", author: "A", source: "S", page: "xii", note: "n\n\nm", tags: ["life"],
-                             dateAdded: Date(timeIntervalSince1970: 1_766_000_000 + Double(index) * 1234.56789))
+                             dateAdded: Date(timeIntervalSince1970: 1_766_000_000 + Double(index) * 1234.56789), favorite: index % 3 == 0)
             }
         )
         let data = try first.json()
         let second = try Backup(json: data)
         XCTAssertEqual(try second.json(), data)
         XCTAssertEqual(second.quotes.map(\.text), first.quotes.map(\.text))
+        XCTAssertEqual(second.quotes.map(\.favorite), first.quotes.map(\.favorite))
         XCTAssertEqual(second.tags, first.tags)
         XCTAssertTrue(second.newQuotes(existingIDs: Set(first.quotes.map(\.id)), existingKeys: []).added.isEmpty)
     }
@@ -53,6 +54,7 @@ final class BackupTests: XCTestCase {
         let backup = try Backup(json: Data(#"{"quotes":[{"text":"Only words"}]}"#.utf8))
         XCTAssertEqual(backup.quotes.map(\.text), ["Only words"])
         XCTAssertEqual(backup.quotes[0].tags, [])
+        XCTAssertFalse(backup.quotes[0].favorite)
     }
 
     func testRejectsOtherFiles() {

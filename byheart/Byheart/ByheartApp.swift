@@ -2,6 +2,7 @@ import BackgroundTasks
 import ByheartKit
 import SwiftData
 import SwiftUI
+import UserNotifications
 
 @main
 struct ByheartApp: App {
@@ -12,6 +13,7 @@ struct ByheartApp: App {
     init() {
         Geist.register()
         PrimerChrome.apply()
+        UNUserNotificationCenter.current().delegate = NotificationRouter.shared
         #if DEBUG
         if DemoLibrary.isRequested {
             store = Result { try DemoLibrary.open() }

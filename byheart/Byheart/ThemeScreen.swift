@@ -48,6 +48,16 @@ struct ThemeScreen: View {
         }
         .primerScreen()
         .navigationTitle("Themes")
+        // The system's own title keeps the old theme's colour for a moment, dark on dark or light on light.
+        .toolbar {
+            FlatToolbarItem(.principal) {
+                Text("Themes")
+                    .font(.geist(17, .semibold))
+                    .foregroundStyle(palette.text)
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                    .accessibilityAddTraits(.isHeader)
+            }
+        }
     }
 }
 

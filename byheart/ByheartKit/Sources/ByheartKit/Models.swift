@@ -14,6 +14,9 @@ public final class Quote {
     public var page: String = ""
     public var note: String = ""
     public var dateAdded: Date = Date.now
+    public var isFavorite: Bool = false
+    /// Set while the quote waits in Recently Deleted.
+    public var dateDeleted: Date?
     @Relationship(inverse: \Tag.quotes) public var tags: [Tag]? = []
 
     public init(uuid: UUID = UUID(), dateAdded: Date = Date.now) {

@@ -4,7 +4,8 @@ import ByheartKit
 import SwiftData
 import SwiftUI
 
-/// Sample quotes in memory, for UI tests and screenshots. Launch with `-demo` or `-demo-empty`.
+/// Sample quotes in memory, for UI tests and screenshots. Launch with `-demo` or `-demo-empty`,
+/// and add `-demo-backup-due` to see the reminder.
 enum DemoLibrary {
     static var isRequested: Bool { !Set(["-demo", "-demo-empty"]).isDisjoint(with: arguments) }
     private static var arguments: [String] { ProcessInfo.processInfo.arguments }
@@ -12,12 +13,35 @@ enum DemoLibrary {
     @MainActor
     static func open() throws -> ModelContainer {
         let container = try ByheartStore.open(.inMemory)
+        resetSettings()
         guard arguments.contains("-demo") else { return container }
         let library = Library(container.mainContext)
         for (index, draft) in quotes.reversed().enumerated() {
-            try library.add(draft).dateAdded = Date(timeIntervalSinceNow: Double(index - quotes.count) * 86_400)
+            let quote = try library.add(draft)
+            quote.dateAdded = Date(timeIntervalSinceNow: Double(index - quotes.count) * 86_400)
+            quote.isFavorite = ["Seneca", "William Morris"].contains(quote.author) && !quote.source.hasPrefix("Letters")
+            if quote.author == "William Morris" { show(quote) }
         }
+        let gone = try library.add(QuoteDraft(text: "The unexamined life is not worth living.", author: "Socrates", source: "Apology"))
+        try library.delete(gone, now: Date(timeIntervalSinceNow: -12 * 86_400))
         return container
+    }
+
+    /// Every launch starts the same way, except for the theme, which a test expects to be remembered.
+    @MainActor
+    private static func resetSettings() {
+        let settings = ByheartTheme.defaults
+        for key in [QuoteOrder.key, DailyQuote.isShownKey, DailyQuote.notifiesKey, DailyQuote.minutesKey, DailyQuote.planKey, BackupReminder.snoozedKey] {
+            settings.removeObject(forKey: key)
+        }
+        settings.set(arguments.contains("-demo-backup-due") ? 0 : Date.now.timeIntervalSince1970, forKey: BackupReminder.lastExportKey)
+    }
+
+    /// Makes this the quote of the day, so screenshots do not change from run to run.
+    @MainActor
+    private static func show(_ quote: Quote) {
+        let plan = DailyPlan(picks: [DailyPlan.day(of: .now): quote.uuid])
+        ByheartTheme.defaults.set(try? JSONEncoder().encode(plan), forKey: DailyQuote.planKey)
     }
 
     /// All long out of copyright.

@@ -9,20 +9,33 @@ import SwiftUI
 final class Browsing {
     var typed = ""
     var tags: Set<UUID> = []
+    var onlyFavorites = false
 
     func clear() {
         typed = ""
         tags = []
+        onlyFavorites = false
     }
 }
 
+/// What can be done to a quote without opening it.
+enum QuoteAction { case copy, favorite, edit, delete }
+
 struct QuoteListScreen: View {
     let browsing: Browsing
-    @Binding var isAdding: Bool
+    let today: UUID?
+    let act: (QuoteAction, Quote) -> Void
+    let add: () -> Void
+    let export: () -> Void
+    let changed: () -> Void
     let reload: () -> Void
 
     @Environment(\.modelContext) private var context
     @Environment(\.scenePhase) private var scenePhase
+    @AppStorage(QuoteOrder.key, store: ByheartTheme.defaults) private var order: QuoteOrder = .newest
+    @AppStorage(DailyQuote.isShownKey, store: ByheartTheme.defaults) private var showsDaily = true
+    @AppStorage(BackupReminder.lastExportKey, store: ByheartTheme.defaults) private var lastExport = 0.0
+    @AppStorage(BackupReminder.snoozedKey, store: ByheartTheme.defaults) private var snoozed = 0.0
     @Query(Library.newestFirst) private var quotes: [Quote]
     @Query(sort: \Tag.name) private var tags: [Tag]
 
@@ -30,9 +43,15 @@ struct QuoteListScreen: View {
         let counts = Library.tagCounts(in: quotes)
         QuoteBrowser(
             browsing: browsing,
-            entries: quotes.map(QuoteEntry.init),
+            order: $order,
+            entries: order.sorted(quotes.map(QuoteEntry.init), author: \.author),
             tags: tags.map { TagEntry($0, count: counts[$0.uuid, default: 0]) }.sorted { ($1.count, $0.name) < ($0.count, $1.name) },
-            add: { isAdding = true }
+            today: showsDaily ? today : nil,
+            backup: isBackupDue ? BackupNotice(lastExport: Date(stamp: lastExport), export: export) { snoozed = Date.now.timeIntervalSince1970 } : nil,
+            act: { action, id in
+                if let quote = quotes.first(where: { $0.uuid == id }) { act(action, quote) }
+            },
+            add: add
         )
         .onChange(of: scenePhase) { _, phase in
             if phase == .active, Library(context).isBehind(showing: quotes.count) { reload() }
@@ -40,6 +59,13 @@ struct QuoteListScreen: View {
         .onChange(of: tags.map(\.uuid), initial: true) {
             try? Library(context).mergeRepeatedTags()
         }
+        .onChange(of: quotes.map(\.uuid)) { changed() }
+    }
+
+    private var isBackupDue: Bool {
+        !LibraryStorage.syncs && BackupReminder.isDue(
+            quotes: quotes.count, newest: quotes.first?.dateAdded, lastExport: Date(stamp: lastExport), snoozed: Date(stamp: snoozed)
+        )
     }
 }
 
@@ -64,8 +90,13 @@ struct QuoteEntry: Identifiable {
     let text: String
     let author: String
     let source: String
+    let isFavorite: Bool
     let tags: [TagEntry]
     let search: SearchText
+    /// With its own line breaks, for the share sheet.
+    let shareText: String
+
+    var credit: String { [author, source].filter { !$0.isEmpty }.joined(separator: " \u{00B7} ") }
 
     init(_ quote: Quote) {
         id = quote.persistentModelID
@@ -73,6 +104,8 @@ struct QuoteEntry: Identifiable {
         text = TextFold.singleLine(quote.text)
         author = quote.author
         source = quote.source
+        isFavorite = quote.isFavorite
+        shareText = QuoteDraft(text: quote.text, author: quote.author, source: quote.source, page: quote.page).shareText
         tags = quote.sortedTags.map { TagEntry($0) }
         search = SearchText(text: quote.text, author: author, source: source, tags: tags.map(\.name))
     }
@@ -81,27 +114,38 @@ struct QuoteEntry: Identifiable {
 private struct QuoteBrowser: View {
     @Environment(\.byheartPalette) private var palette
     @Bindable var browsing: Browsing
+    @Binding var order: QuoteOrder
     let entries: [QuoteEntry]
     let tags: [TagEntry]
+    let today: UUID?
+    let backup: BackupNotice?
+    let act: (QuoteAction, UUID) -> Void
     let add: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// With fewer quotes than this, the quote of the day only repeats what is right below it.
+    private static let enoughForDaily = 3
 
     var body: some View {
         let query = SearchQuery(browsing.typed)
         // A picked tag may since have been deleted or merged away.
         let picked = browsing.tags.intersection(tags.map(\.id))
+        let hasFavorites = entries.contains(where: \.isFavorite)
+        let onlyFavorites = browsing.onlyFavorites && hasFavorites
+        let isFiltered = !query.isEmpty || !picked.isEmpty || onlyFavorites
         let results = entries.filter { entry in
-            picked.isSubset(of: entry.tags.map(\.id)) && query.matches(entry.search)
+            (entry.isFavorite || !onlyFavorites) && picked.isSubset(of: entry.tags.map(\.id)) && query.matches(entry.search)
         }
+        let hasChips = hasFavorites || !tags.isEmpty
 
         VStack(spacing: 0) {
             if !entries.isEmpty {
                 SearchBox(typed: $browsing.typed)
                     .padding(.horizontal, 16)
                     .padding(.top, 12)
-                    .padding(.bottom, tags.isEmpty ? 12 : 4)
-                if !tags.isEmpty { chips(picked) }
+                    .padding(.bottom, hasChips ? 4 : 12)
+                if hasChips { chips(picked, favorites: hasFavorites ? onlyFavorites : nil) }
                 Hairline()
             }
             ScrollView {
@@ -109,17 +153,7 @@ private struct QuoteBrowser: View {
                     if entries.isEmpty {
                         welcome
                     } else {
-                        VStack(spacing: 0) {
-                            header(showing: results.count, isFiltered: !query.isEmpty || !picked.isEmpty)
-                            if results.isEmpty {
-                                noMatches.transition(fadeIn)
-                            } else {
-                                LazyVStack(spacing: 0) {
-                                    ForEach(results) { QuoteRow(entry: $0, query: query).geometryGroup().transition(fadeIn) }
-                                }
-                            }
-                        }
-                        .primerBox()
+                        library(results, query: query, isFiltered: isFiltered)
                     }
                 }
                 .padding(16)
@@ -129,12 +163,45 @@ private struct QuoteBrowser: View {
         }
     }
 
+    private func library(_ results: [QuoteEntry], query: SearchQuery, isFiltered: Bool) -> some View {
+        VStack(spacing: 16) {
+            if !isFiltered {
+                backup
+                if entries.count >= Self.enoughForDaily, let quote = entries.first(where: { $0.uuid == today }) {
+                    DailyCard(entry: quote).transition(fadeIn)
+                }
+            }
+            VStack(spacing: 0) {
+                header(showing: results.count, isFiltered: isFiltered)
+                if results.isEmpty {
+                    noMatches.transition(fadeIn)
+                } else {
+                    LazyVStack(spacing: 0) {
+                        ForEach(results) { entry in
+                            QuoteRow(entry: entry, query: query) { act($0, entry.uuid) }.geometryGroup().transition(fadeIn)
+                        }
+                    }
+                }
+            }
+            .primerBox()
+        }
+    }
+
     /// Rows that no longer match go at once, so text never fades out underneath other text.
     private var fadeIn: AnyTransition { .asymmetric(insertion: .opacity, removal: .identity) }
 
-    private func chips(_ picked: Set<UUID>) -> some View {
+    /// `favorites` is nil while nothing is a favorite, and there is nothing to filter by.
+    private func chips(_ picked: Set<UUID>, favorites: Bool?) -> some View {
         ScrollView(.horizontal) {
             HStack(spacing: 6) {
+                if let favorites {
+                    Button { browsing.onlyFavorites = !favorites } label: { FavoritesChip(isPicked: favorites) }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Favorites")
+                        .accessibilityHint("Filters the list")
+                        .accessibilityAddTraits(favorites ? .isSelected : [])
+                        .accessibilityIdentifier("chip-favorites")
+                }
                 ForEach(tags) { tag in
                     let isPicked = picked.contains(tag.id)
                     Button {
@@ -156,19 +223,36 @@ private struct QuoteBrowser: View {
     }
 
     private func header(showing count: Int, isFiltered: Bool) -> some View {
-        HStack {
+        HStack(spacing: 16) {
             Text(isFiltered ? "\(count) of \(entries.count) quotes" : entries.count == 1 ? "1 quote" : "\(entries.count) quotes")
                 .font(.geist(13, .semibold))
                 .monospacedDigit()
                 .accessibilityIdentifier("count")
-            Spacer()
+            Spacer(minLength: 0)
             if isFiltered {
                 Button { browsing.clear() } label: {
-                    Text("Clear").font(.geist(13, .medium)).foregroundStyle(palette.tint).padding(.horizontal, 16).frame(minHeight: 40).contentShape(Rectangle())
+                    Text("Clear").font(.geist(13, .medium)).foregroundStyle(palette.tint).frame(minHeight: 40).contentShape(Rectangle())
                 }
-                .padding(.trailing, -16)
             }
+            Menu {
+                Picker("Sort by", selection: $order) {
+                    ForEach(QuoteOrder.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+            } label: {
+                HStack(spacing: 4) {
+                    Text(order.title)
+                    Image(systemName: "chevron.down").imageScale(.small)
+                }
+                .font(.geist(13, .medium))
+                .foregroundStyle(palette.textMuted)
+                .frame(minHeight: 40)
+                .contentShape(Rectangle())
+            }
+            .accessibilityLabel("Sort by, \(order.title)")
+            .accessibilityIdentifier("sort")
         }
+        .lineLimit(1)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .padding(.horizontal, 16)
         .frame(minHeight: 40)
         .background(palette.header)
@@ -177,7 +261,7 @@ private struct QuoteBrowser: View {
     private var noMatches: some View {
         VStack(spacing: 4) {
             Text("No quotes match").font(.geist(16, .semibold))
-            Text("Try fewer words or clear the tags.").font(.geist(14)).foregroundStyle(palette.textMuted)
+            Text("Try fewer words or clear the filters.").font(.geist(14)).foregroundStyle(palette.textMuted)
         }
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)
@@ -246,16 +330,93 @@ private struct TagChip: View {
             Text(tag.name).lineLimit(1)
             if isPicked { Image(systemName: "xmark").imageScale(.small) }
         }
-        .font(.geist(13, .medium))
-        .foregroundStyle(isPicked ? Color(style.foreground) : palette.text)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 5)
-        .background(isPicked ? Color(style.background).opacity(style.backgroundOpacity) : .clear, in: Capsule())
-        .overlay {
-            Capsule().strokeBorder(isPicked ? Color(style.border).opacity(style.borderOpacity) : palette.border, lineWidth: 1)
+        .chip(
+            ink: isPicked ? Color(style.foreground) : palette.text,
+            fill: isPicked ? Color(style.background).opacity(style.backgroundOpacity) : .clear,
+            border: isPicked ? Color(style.border).opacity(style.borderOpacity) : palette.border
+        )
+    }
+}
+
+private struct FavoritesChip: View {
+    @Environment(\.byheartPalette) private var palette
+    let isPicked: Bool
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "star.fill").imageScale(.small).foregroundStyle(isPicked ? palette.onPrimary : palette.tint)
+            Text("Favorites").lineLimit(1)
+            if isPicked { Image(systemName: "xmark").imageScale(.small) }
         }
-        .frame(minHeight: 44)
-        .contentShape(Rectangle())
+        .chip(
+            ink: isPicked ? palette.onPrimary : palette.text,
+            fill: isPicked ? palette.primary : .clear,
+            border: isPicked ? .clear : palette.border
+        )
+    }
+}
+
+private extension View {
+    func chip(ink: Color, fill: Color, border: Color) -> some View {
+        font(.geist(13, .medium))
+            .foregroundStyle(ink)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(fill, in: Capsule())
+            .overlay { Capsule().strokeBorder(border, lineWidth: 1) }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+    }
+}
+
+private struct DailyCard: View {
+    @Environment(\.byheartPalette) private var palette
+    @Environment(\.dynamicTypeSize) private var typeSize
+    let entry: QuoteEntry
+
+    var body: some View {
+        NavigationLink(value: Route.quote(entry.uuid)) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Quote of the day")
+                    .font(.geist(13, .semibold))
+                    .padding(.horizontal, 16)
+                    .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
+                    .background(palette.header)
+                Hairline()
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(entry.text).font(.geist(18, .medium)).lineSpacing(4).lineLimit(typeSize.isAccessibilitySize ? 3 : 6)
+                    if !entry.credit.isEmpty {
+                        Text(entry.credit).font(.geist(13)).foregroundStyle(palette.textMuted).lineLimit(2)
+                    }
+                }
+                .padding(16)
+            }
+            .multilineTextAlignment(.leading)
+        }
+        .buttonStyle(.row)
+        .primerBox()
+        .accessibilityIdentifier("daily-quote")
+    }
+}
+
+struct BackupNotice: View {
+    let lastExport: Date?
+    let export: () -> Void
+    let later: () -> Void
+
+    var body: some View {
+        Notice(.attention, symbol: "square.and.arrow.up") {
+            Text("Back up your quotes").font(.geist(14, .semibold))
+            if let lastExport {
+                Text("They are only on this iPhone, and your last export was \(lastExport, format: .dateTime.day().month(.wide)).")
+            } else {
+                Text("They are only on this iPhone, and you have not exported them yet.")
+            }
+            HStack(spacing: 8) {
+                Button("Export", action: export).buttonStyle(PrimerButtonStyle())
+                Button("Not now", action: later).buttonStyle(PrimerButtonStyle())
+            }
+        }
     }
 }
 
@@ -264,14 +425,21 @@ private struct QuoteRow: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     let entry: QuoteEntry
     let query: SearchQuery
+    let act: (QuoteAction) -> Void
 
     var body: some View {
         NavigationLink(value: Route.quote(entry.uuid)) {
             VStack(alignment: .leading, spacing: 6) {
-                Text(query.highlighted(query.excerpt(of: entry.text, visible: typeSize.isAccessibilitySize ? 24 : 70), palette: palette))
-                    .font(.geist(15))
-                    .lineSpacing(3)
-                    .lineLimit(3)
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(query.highlighted(query.excerpt(of: entry.text, visible: typeSize.isAccessibilitySize ? 24 : 70), palette: palette))
+                        .font(.geist(15))
+                        .lineSpacing(3)
+                        .lineLimit(3)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if entry.isFavorite {
+                        Image(systemName: "star.fill").font(.system(size: 12)).foregroundStyle(palette.tint).accessibilityLabel("Favorite")
+                    }
+                }
                 if !entry.author.isEmpty || !entry.source.isEmpty {
                     Text(credit).font(.geist(13)).foregroundStyle(palette.textMuted).lineLimit(2)
                 }
@@ -288,12 +456,34 @@ private struct QuoteRow: View {
             .padding(.vertical, 12)
         }
         .buttonStyle(.row)
-        .overlay(alignment: .top) { Hairline() }
         .accessibilityIdentifier("quote-row")
+        // Filled, so the row keeps its colour when it lifts off the page.
+        .background(palette.surface)
+        .contextMenu {
+            Button { act(.copy) } label: { Label("Copy", systemImage: "doc.on.doc") }
+            ShareLink(item: entry.shareText) { Label("Share", systemImage: "square.and.arrow.up") }
+            Button { act(.favorite) } label: {
+                Label(entry.isFavorite ? "Remove favorite" : "Favorite", systemImage: entry.isFavorite ? "star.slash" : "star")
+            }
+            Button { act(.edit) } label: { Label("Edit", systemImage: "pencil") }
+            Divider()
+            Button(role: .destructive) { act(.delete) } label: { Label("Delete", systemImage: "trash") }
+        }
+        .overlay(alignment: .top) { Hairline() }
     }
 
     private var credit: AttributedString {
         let parts = [entry.author, entry.source].filter { !$0.isEmpty }.map { query.highlighted($0, palette: palette) }
         return parts.dropFirst().reduce(parts[0]) { $0 + AttributedString(" \u{00B7} ") + $1 }
+    }
+}
+
+extension QuoteOrder {
+    var title: String {
+        switch self {
+        case .newest: "Newest"
+        case .oldest: "Oldest"
+        case .author: "Author"
+        }
     }
 }

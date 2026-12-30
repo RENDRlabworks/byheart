@@ -74,12 +74,15 @@ final class ByheartUITests: XCTestCase {
         waitForCount("8 quotes")
         app.buttons["chip-life"].tap()
         waitForCount("3 of 8 quotes")
-        app.buttons["Themes"].tap()
+        openThemes()
         let ember = app.buttons["theme-ember"]
         XCTAssertTrue(ember.waitForExistence(timeout: 5))
         ember.tap()
         XCTAssertTrue(ember.isSelected)
         snap("themes-ember")
+        app.buttons["Back"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["settings-Theme"].waitForExistence(timeout: 5))
+        snap("settings-ember")
         app.buttons["Back"].firstMatch.tap()
         waitForCount("3 of 8 quotes")
         snap("library-ember")
@@ -87,7 +90,7 @@ final class ByheartUITests: XCTestCase {
         app.terminate()
         launch("-demo")
         waitForCount("8 quotes")
-        app.buttons["Themes"].tap()
+        openThemes()
         XCTAssertTrue(ember.waitForExistence(timeout: 5))
         XCTAssertTrue(ember.isSelected)
         let tide = app.buttons["theme-tide"]
@@ -98,6 +101,131 @@ final class ByheartUITests: XCTestCase {
         let system = app.buttons["theme-system"]
         system.tap()
         XCTAssertTrue(system.isSelected)
+    }
+
+    private func openSettings() {
+        app.buttons["Settings"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["settings-Theme"].waitForExistence(timeout: 5))
+    }
+
+    private func openThemes() {
+        openSettings()
+        app.buttons["settings-Theme"].tap()
+    }
+
+    private func row(_ text: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "identifier == 'quote-row' AND label CONTAINS %@", text)).firstMatch
+    }
+
+    private func hold(_ text: String) {
+        row(text).press(forDuration: 1)
+        XCTAssertTrue(app.buttons["Edit"].waitForExistence(timeout: 5), "Press and hold did not open the menu")
+    }
+
+    /// A tap in the middle of a switch lands on its label, which does nothing.
+    private func flip(_ name: String) {
+        let toggle = app.switches[name].firstMatch
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+    }
+
+    func testFavoritesAndSorting() {
+        launch("-demo")
+        waitForCount("8 quotes")
+        hold("I went to the woods")
+        sleep(1)
+        snap("hold-menu")
+        app.buttons["Favorite"].tap()
+        app.buttons["chip-favorites"].tap()
+        waitForCount("3 of 8 quotes")
+        snap("favorites")
+        app.buttons["Clear"].tap()
+        waitForCount("8 quotes")
+
+        for (order, first) in [("Oldest", "Begin at once to live"), ("Author", "There is no frigate"), ("Newest", "It is not that we have")] {
+            app.buttons["sort"].tap()
+            XCTAssertTrue(app.buttons[order].waitForExistence(timeout: 5))
+            if order == "Author" { snap("sort-menu") }
+            app.buttons[order].tap()
+            let isFirst = expectation(for: NSPredicate(format: "label CONTAINS %@", first), evaluatedWith: rows.firstMatch)
+            wait(for: [isFirst], timeout: 5)
+        }
+    }
+
+    func testUndoAndRecentlyDeleted() {
+        launch("-demo")
+        waitForCount("8 quotes")
+        hold("The mind converts")
+        app.buttons["Delete"].tap()
+        waitForCount("7 quotes")
+        snap("undo")
+        app.buttons["Undo"].tap()
+        waitForCount("8 quotes")
+
+        hold("The mind converts")
+        app.buttons["Delete"].tap()
+        waitForCount("7 quotes")
+        openSettings()
+        app.buttons["settings-Recently Deleted"].tap()
+        waitForCount("2 deleted quotes")
+        snap("deleted")
+        app.buttons["put-back"].firstMatch.tap()
+        waitForCount("1 deleted quote")
+        app.buttons["Delete all now"].tap()
+        XCTAssertTrue(app.buttons["confirm"].waitForExistence(timeout: 5))
+        snap("deleted-confirm")
+        app.buttons["confirm"].tap()
+        XCTAssertTrue(app.staticTexts["Nothing here"].waitForExistence(timeout: 5))
+        snap("deleted-empty")
+        app.buttons["Back"].firstMatch.tap()
+        app.buttons["Back"].firstMatch.tap()
+        waitForCount("8 quotes")
+        XCTAssertTrue(row("The mind converts").exists)
+    }
+
+    func testQuoteOfTheDay() {
+        launch("-demo")
+        let card = app.buttons["daily-quote"]
+        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        XCTAssertTrue(card.label.contains("Have nothing in your houses"))
+        card.tap()
+        XCTAssertTrue(app.buttons["Copy"].waitForExistence(timeout: 5))
+        app.buttons["Back"].firstMatch.tap()
+
+        openSettings()
+        flip("daily-notifies")
+        // iOS asks only the first time.
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"]
+        if allow.waitForExistence(timeout: 10) {
+            snap("daily-question")
+            allow.tap()
+        }
+        XCTAssertTrue(field("daily-time").waitForExistence(timeout: 10), "The notification did not stay on")
+        snap("settings-daily")
+        flip("daily-shown")
+        app.buttons["Back"].firstMatch.tap()
+        waitForCount("8 quotes")
+        XCTAssertFalse(card.exists)
+    }
+
+    func testBackupReminder() {
+        launch("-demo", "-demo-backup-due")
+        let reminder = app.staticTexts["Back up your quotes"]
+        XCTAssertTrue(reminder.waitForExistence(timeout: 10))
+        snap("backup-due")
+        app.buttons["Export"].tap()
+        XCTAssertTrue(app.staticTexts["No JSON export yet."].waitForExistence(timeout: 5))
+        app.buttons["Export JSON"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["ActivityListView"].firstMatch.waitForExistence(timeout: 15), "The share sheet did not open")
+        sleep(2)
+        snap("export-sheet")
+
+        app.terminate()
+        launch("-demo", "-demo-backup-due")
+        XCTAssertTrue(reminder.waitForExistence(timeout: 10))
+        app.buttons["Not now"].tap()
+        XCTAssertTrue(reminder.waitForNonExistence(timeout: 5))
+        waitForCount("8 quotes")
     }
 
     func testSearchAndTagChips() {
@@ -221,9 +349,19 @@ final class ByheartUITests: XCTestCase {
         snap("\(mode)-6-tag")
         app.buttons["Back"].firstMatch.tap()
         app.buttons["Back"].firstMatch.tap()
-        app.buttons["Export and import"].firstMatch.tap()
+        openSettings()
+        snap("\(mode)-7-settings")
+        app.buttons["settings-Export and import"].tap()
         XCTAssertTrue(app.buttons["Import JSON"].waitForExistence(timeout: 5))
-        snap("\(mode)-7-transfer")
+        snap("\(mode)-8-transfer")
+        app.buttons["Back"].firstMatch.tap()
+        app.buttons["settings-Recently Deleted"].tap()
+        waitForCount("1 deleted quote")
+        snap("\(mode)-9-deleted")
+        app.buttons["Back"].firstMatch.tap()
+        app.buttons["settings-Save from Safari and Books"].tap()
+        XCTAssertTrue(app.staticTexts["Save a quote"].waitForExistence(timeout: 5))
+        snap("\(mode)-10-help")
     }
 
     /// Looks at one pixel of bare canvas in the left margin.
@@ -244,6 +382,8 @@ final class ByheartUITests: XCTestCase {
         app.launch()
         waitForCount("8 quotes")
         snap("large-1-list")
+        // At this size the quote of the day can push the list off the screen.
+        if !rows.firstMatch.isHittable { app.swipeUp() }
         rows.firstMatch.tap()
         XCTAssertTrue(app.buttons["Copy"].waitForExistence(timeout: 5))
         snap("large-2-detail")

@@ -14,34 +14,45 @@ struct QuoteScreen: View {
     @State private var isDeleting = false
     @State private var copies = 0
     @State private var justCopied = false
+    private let delete: (Quote) -> Void
 
-    init(id: UUID) {
+    init(id: UUID, delete: @escaping (Quote) -> Void) {
+        self.delete = delete
         _matches = Query(filter: #Predicate<Quote> { $0.uuid == id })
     }
 
     var body: some View {
         Group {
-            if let quote = matches.first {
+            if let quote = matches.first, quote.dateDeleted == nil || isDeleting {
                 QuoteReader(quote)
                     .safeAreaInset(edge: .bottom, spacing: 0) { actions(quote) }
                     .sheet(isPresented: $isEditing) {
                         QuoteForm(.edit(quote)) { isEditing = false }
                     }
                     .sheet(isPresented: $isConfirming) {
-                        ConfirmSheet(title: "Delete this quote?", message: "It is removed from all your devices.", action: "Delete quote") {
+                        ConfirmSheet(title: "Delete this quote?", message: "You can put it back from Recently Deleted for \(Trash.days) days.", action: "Delete quote") {
                             isDeleting = true
                             dismiss()
                         }
                     }
                     // Deleting after the screen has slid away keeps it from going blank on the way out.
                     .onDisappear {
-                        if isDeleting { try? Library(context).delete(quote) }
+                        if isDeleting { delete(quote) }
                     }
+                    .toolbar {
+                        FlatToolbarItem(.topBarTrailing) {
+                            Button { try? Library(context).setFavorite(!quote.isFavorite, for: quote) } label: {
+                                Label(quote.isFavorite ? "Remove favorite" : "Favorite", systemImage: quote.isFavorite ? "star.fill" : "star")
+                            }
+                        }
+                    }
+                    .sensoryFeedback(.selection, trigger: quote.isFavorite)
             } else {
                 Text("This quote was deleted.").foregroundStyle(palette.textMuted).primerScreen()
             }
         }
         .navigationTitle("Quote")
+        .sensoryFeedback(.success, trigger: copies)
     }
 
     private func actions(_ quote: Quote) -> some View {

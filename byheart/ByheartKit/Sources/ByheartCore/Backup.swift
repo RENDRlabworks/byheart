@@ -23,8 +23,12 @@ public struct Backup: Codable, Equatable, Sendable {
         public var note: String
         public var tags: [String]
         public var dateAdded: Date
+        public var favorite: Bool
 
-        public init(id: UUID, text: String, author: String, source: String, page: String, note: String, tags: [String], dateAdded: Date) {
+        public init(
+            id: UUID, text: String, author: String, source: String, page: String, note: String, tags: [String], dateAdded: Date,
+            favorite: Bool = false
+        ) {
             self.id = id
             self.text = text
             self.author = author
@@ -33,6 +37,7 @@ public struct Backup: Codable, Equatable, Sendable {
             self.note = note
             self.tags = tags
             self.dateAdded = dateAdded
+            self.favorite = favorite
         }
 
         /// Only `text` is required, so a file written by hand or another tool still imports.
@@ -47,6 +52,7 @@ public struct Backup: Codable, Equatable, Sendable {
             note = try string(.note)
             tags = try values.decodeIfPresent([String].self, forKey: .tags) ?? []
             dateAdded = try values.decodeIfPresent(Date.self, forKey: .dateAdded) ?? Date()
+            favorite = try values.decodeIfPresent(Bool.self, forKey: .favorite) ?? false
         }
     }
 
