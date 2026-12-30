@@ -132,6 +132,7 @@ private struct QuoteBrowser: View {
     let add: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @FocusState private var isSearching: Bool
 
     /// With fewer quotes than this, one from the library only repeats what is right below it.
     private static let enoughForDaily = 3
@@ -150,7 +151,7 @@ private struct QuoteBrowser: View {
 
         VStack(spacing: 0) {
             if !entries.isEmpty {
-                SearchBox(typed: $browsing.typed)
+                SearchBox(typed: $browsing.typed, isFocused: $isSearching)
                     .padding(.horizontal, 16)
                     .padding(.top, 12)
                     .padding(.bottom, hasChips ? 4 : 12)
@@ -248,7 +249,11 @@ private struct QuoteBrowser: View {
                 .accessibilityIdentifier("count")
             Spacer(minLength: 0)
             if isFiltered {
-                Button { browsing.clear() } label: {
+                Button {
+                    browsing.clear()
+                    // The search is over, and the keyboard would cover the quotes that come back.
+                    isSearching = false
+                } label: {
                     Text("Clear").font(.geist(13, .medium)).foregroundStyle(palette.tint).frame(minHeight: 40).contentShape(Rectangle())
                 }
             }
@@ -308,13 +313,13 @@ private struct QuoteBrowser: View {
 private struct SearchBox: View {
     @Environment(\.byheartPalette) private var palette
     @Binding var typed: String
-    @FocusState private var isFocused: Bool
+    let isFocused: FocusState<Bool>.Binding
 
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass").foregroundStyle(palette.textMuted).accessibilityHidden(true).allowsHitTesting(false)
             TextField("Search quotes", text: $typed, prompt: Text("Search words, authors, sources, tags").foregroundStyle(palette.textMuted))
-                .focused($isFocused)
+                .focused(isFocused)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .submitLabel(.search)
@@ -329,7 +334,7 @@ private struct SearchBox: View {
             }
         }
         .font(.geist(15))
-        .primerField(isFocused: isFocused) { isFocused = true }
+        .primerField(isFocused: isFocused.wrappedValue) { isFocused.wrappedValue = true }
     }
 }
 

@@ -517,6 +517,7 @@ final class ByheartUITests: XCTestCase {
         sleep(1)
         snap("\(mode)-2-search")
         app.buttons["Clear"].tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "The keyboard still covers the quotes")
         rows.element(boundBy: 0).tap()
         XCTAssertTrue(app.buttons["Copy"].waitForExistence(timeout: 5))
         snap("\(mode)-3-detail")
@@ -524,7 +525,9 @@ final class ByheartUITests: XCTestCase {
         XCTAssertTrue(app.buttons["save"].waitForExistence(timeout: 5))
         snap("\(mode)-4-edit")
         app.buttons["Talk"].tap()
-        XCTAssertTrue(app.staticTexts["Listening 0:03"].waitForExistence(timeout: 10))
+        // Three seconds or later, because a slow Mac can miss any one second.
+        let isCounting = NSPredicate(format: "label MATCHES 'Listening 0:(0[3-9]|[1-5][0-9])'")
+        XCTAssertTrue(app.staticTexts.matching(isCounting).firstMatch.waitForExistence(timeout: 20))
         snap("\(mode)-4-talking")
         app.buttons["Stop without saving"].tap()
         XCTAssertTrue(app.buttons["Talk"].waitForExistence(timeout: 5))
