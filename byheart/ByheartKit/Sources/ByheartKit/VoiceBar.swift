@@ -286,15 +286,6 @@ private struct DotFieldView: View {
             sound: voice.sound, ripple: ripple?.timeIntervalSinceReferenceDate, isStill: reduceMotion
         )
         let left = (size.width - (Double(columns) * DotField.pitch - DotField.pitch + DotField.dot)) / 2
-        // One path for each shade, because a thousand separate fills are slow.
-        var shades = Array(repeating: Path(), count: 12)
-        box.field.dots(at: time) { column, row, opacity in
-            let shade = min(shades.count, Int((opacity * Double(shades.count)).rounded(.up))) - 1
-            guard shade >= 0 else { return }
-            shades[shade].addDot(
-                x: left + Double(column) * DotField.pitch, y: size.height - DotField.dot - Double(row) * DotField.pitch
-            )
-        }
         let glow = Gradient(colors: [palette.primary.opacity(0.14 * box.field.energy), palette.primary.opacity(0)])
         // Stretched sideways, so it has faded out before it reaches the top.
         var wide = context
@@ -304,8 +295,12 @@ private struct DotFieldView: View {
             Path(CGRect(x: -size.height, y: -size.height, width: size.height * 2, height: size.height)),
             with: .radialGradient(glow, center: .zero, startRadius: 0, endRadius: size.height)
         )
-        for (index, path) in shades.enumerated() {
-            context.fill(path, with: .color(palette.primary.opacity(Double(index + 1) / Double(shades.count))))
+        let pen = DotPen(context, palette.primary)
+        box.field.dots(at: time) { column, row, opacity in
+            pen.dot(
+                x: left + Double(column) * DotField.pitch, y: size.height - DotField.dot - Double(row) * DotField.pitch,
+                opacity: opacity
+            )
         }
     }
 }

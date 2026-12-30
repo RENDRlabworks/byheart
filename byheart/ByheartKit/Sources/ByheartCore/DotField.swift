@@ -8,8 +8,7 @@ public struct DotField: Sendable {
     /// Dots are small squares, 3 points wide and 5 apart.
     public static let pitch = 5.0
     public static let dot = 3.0
-    /// What is left out of each corner, one pixel on most iPhones. That is all that rounding amounts to at this size.
-    public static let corner = 1.0 / 3
+    public static let corner = 0.8
 
     private static let rippleTime = 1.1
     /// The dots get dimmer away from the middle, in steps.

@@ -155,14 +155,9 @@ private struct DriftingHalftone: View {
         TimelineView(.animation(minimumInterval: 1.0 / 15, paused: reduceMotion || !isOnScreen || scenePhase != .active)) { timeline in
             let time = reduceMotion ? 0 : timeline.date.timeIntervalSince(start) / 2
             Canvas { context, size in
-                // One path for each shade, because thousands of separate fills are slow.
-                var shades = Array(repeating: Path(), count: 12)
+                let pen = DotPen(context, color)
                 Halftone.squares(width: size.width, height: size.height, time: time, seed: seed, wordsEnd: wordsEnd) { x, y, strength in
-                    let shade = Int((strength / Halftone.strongest * Double(shades.count)).rounded(.up))
-                    shades[min(shades.count, max(1, shade)) - 1].addDot(x: x, y: y)
-                }
-                for (index, path) in shades.enumerated() {
-                    context.fill(path, with: .color(color.opacity(Halftone.strongest * Double(index + 1) / Double(shades.count))))
+                    pen.dot(x: x, y: y, opacity: strength)
                 }
             }
         }

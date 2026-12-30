@@ -18,13 +18,27 @@ public extension View {
     }
 }
 
-public extension Path {
-    /// One of the small squares that the voice bar and the quote of the day are drawn in.
-    /// Straight edges only: with a thousand real curves in one path, iOS leaves stray pixels around some of them.
-    mutating func addDot(x: Double, y: Double) {
-        let dot = DotField.dot, corner = DotField.corner
-        addRect(CGRect(x: x + corner, y: y, width: dot - 2 * corner, height: dot))
-        addRect(CGRect(x: x, y: y + corner, width: dot, height: dot - 2 * corner))
+/// Draws the small squares of the voice bar and the quote of the day.
+/// Each is a shape of its own: with thousands in one path, iOS leaves stray pixels around some of them.
+public struct DotPen {
+    private let context: GraphicsContext
+    /// Looked up once, not for every square.
+    private let shades: [GraphicsContext.Shading]
+
+    public init(_ context: GraphicsContext, _ color: Color) {
+        let count = 24
+        self.context = context
+        shades = (1...count).map { context.resolve(.color(color.opacity(Double($0) / Double(count)))) }
+    }
+
+    public func dot(x: Double, y: Double, opacity: Double) {
+        let shade = Int((opacity * Double(shades.count)).rounded(.up))
+        guard shade > 0 else { return }
+        let square = CGRect(x: x, y: y, width: DotField.dot, height: DotField.dot)
+        context.fill(
+            Path(roundedRect: square, cornerRadius: DotField.corner, style: .circular),
+            with: shades[min(shade, shades.count) - 1]
+        )
     }
 }
 
