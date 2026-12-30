@@ -106,7 +106,7 @@ struct QuoteScreen: View {
         .task(id: copies) {
             guard copies > 0 else { return }
             justCopied = true
-            try? await Task.sleep(for: .seconds(1.5))
+            try? await Task.sleep(for: .seconds(2.5))
             if !Task.isCancelled { justCopied = false }
         }
         ShareLink(item: text) { Label("Share", systemImage: "square.and.arrow.up") }

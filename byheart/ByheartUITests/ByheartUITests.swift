@@ -450,8 +450,12 @@ final class ByheartUITests: XCTestCase {
         app.buttons["save"].tap()
         XCTAssertTrue(app.staticTexts["Read this one every January. Updated."].waitForExistence(timeout: 5), "The cursor was not at the end")
         app.buttons["Copy"].tap()
+        // It shows for a moment only, and waitForExistence does not look before a second has passed.
         // The simulator's clipboard can take several seconds to answer the first time.
-        XCTAssertTrue(app.buttons["Copied"].waitForExistence(timeout: 15))
+        let end = Date.now.addingTimeInterval(15)
+        var wasCopied = false
+        repeat { wasCopied = app.buttons["Copied"].exists } while !wasCopied && Date.now < end
+        XCTAssertTrue(wasCopied)
         app.buttons["Delete"].tap()
         XCTAssertTrue(app.buttons["confirm"].waitForExistence(timeout: 5))
         snap("confirm")

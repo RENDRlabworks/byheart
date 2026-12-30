@@ -20,11 +20,11 @@ public extension View {
 
 public extension Path {
     /// One of the small squares that the voice bar and the quote of the day are drawn in.
+    /// Straight edges only: with a thousand real curves in one path, iOS leaves stray pixels around some of them.
     mutating func addDot(x: Double, y: Double) {
-        addRoundedRect(
-            in: CGRect(x: x, y: y, width: DotField.dot, height: DotField.dot),
-            cornerSize: CGSize(width: DotField.corner, height: DotField.corner)
-        )
+        let dot = DotField.dot, corner = DotField.corner
+        addRect(CGRect(x: x + corner, y: y, width: dot - 2 * corner, height: dot))
+        addRect(CGRect(x: x, y: y + corner, width: dot, height: dot - 2 * corner))
     }
 }
 
