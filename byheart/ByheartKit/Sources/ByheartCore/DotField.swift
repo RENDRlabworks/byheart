@@ -29,6 +29,11 @@ public struct DotField: Sendable {
 
     public static func count(in length: Double) -> Int { max(0, Int((length + pitch - dot) / pitch)) }
 
+    /// Where the first column starts, so that all of them sit in the middle.
+    public static func left(in width: Double) -> Double {
+        (width - (Double(count(in: width)) * pitch - pitch + dot)) / 2
+    }
+
     /// Moves the field on to `time`, in seconds. `since` is when the phase began, and `ripple` when the last ripple started.
     public mutating func step(
         to time: Double, columns: Int, rows: Int, phase: Phase, since: Double = 0,

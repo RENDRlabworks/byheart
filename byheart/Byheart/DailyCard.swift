@@ -152,12 +152,11 @@ private struct DriftingHalftone: View {
     @State private var isOnScreen = true
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 15, paused: reduceMotion || !isOnScreen || scenePhase != .active)) { timeline in
-            let time = reduceMotion ? 0 : timeline.date.timeIntervalSince(start) / 2
-            Canvas { context, size in
-                let pen = DotPen(context, color)
-                Halftone.squares(width: size.width, height: size.height, time: time, seed: seed, wordsEnd: wordsEnd) { x, y, strength in
-                    pen.dot(x: x, y: y, opacity: strength)
+        GeometryReader { frame in
+            TimelineView(.animation(minimumInterval: 1.0 / 15, paused: reduceMotion || !isOnScreen || scenePhase != .active)) { timeline in
+                let time = reduceMotion ? 0 : timeline.date.timeIntervalSince(start) / 2
+                DotGrid(color: color, size: frame.size, margin: 1) {
+                    Halftone.squares(width: frame.size.width, height: frame.size.height, time: time, seed: seed, wordsEnd: wordsEnd, $0)
                 }
             }
         }

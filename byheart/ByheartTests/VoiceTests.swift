@@ -102,6 +102,24 @@ final class VoiceTests: XCTestCase {
         XCTAssertEqual(still.heights.max(), 0)
     }
 
+    // MARK: Picture
+
+    func testAPictureHasOnePixelForEachSquare() {
+        var picture = DotPicture(columns: 3, rows: 2, red: 1, green: 0.5, blue: 0)
+        picture.light(column: 0, row: 0, opacity: 1)
+        picture.light(column: 2, row: 1, opacity: 0.5)
+        // Rows count from the bottom, pixels from the top. Places outside are left alone.
+        for (column, row) in [(3, 0), (-1, 0), (0, 2), (0, -1)] { picture.light(column: column, row: row, opacity: 1) }
+        XCTAssertEqual(picture.bytes, [
+            0, 0, 0, 0, 0, 0, 0, 0, 128, 64, 0, 128,
+            255, 128, 0, 255, 0, 0, 0, 0, 0, 0, 0, 0,
+        ])
+        // Colours outside what a pixel can hold, as a phone with a wide range of colours can have.
+        var bright = DotPicture(columns: 1, rows: 1, red: 1.2, green: -0.1, blue: 1)
+        bright.light(column: 0, row: 0, opacity: 3)
+        XCTAssertEqual(bright.bytes, [255, 0, 255, 255])
+    }
+
     // MARK: Halftone
 
     private struct Square {
@@ -110,7 +128,10 @@ final class VoiceTests: XCTestCase {
 
     private func squares(seed: Double, time: Double, wordsEnd: Double = 158) -> [Square] {
         var squares: [Square] = []
-        Halftone.squares(width: 370, height: 246, time: time, seed: seed, wordsEnd: wordsEnd) { squares.append(Square(x: $0, y: $1, strength: $2)) }
+        Halftone.squares(width: 370, height: 246, time: time, seed: seed, wordsEnd: wordsEnd) { 
+            let x = DotField.left(in: 370) + Double($0) * DotField.pitch, y = 246 - DotField.dot - 1 - Double($1) * DotField.pitch
+            squares.append(Square(x: x, y: y, strength: $2))
+        }
         return squares
     }
 

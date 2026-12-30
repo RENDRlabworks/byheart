@@ -263,9 +263,12 @@ private struct DotFieldView: View {
 
     var body: some View {
         let phase = voice.phase
-        TimelineView(.animation(minimumInterval: 1.0 / 60, paused: isResting)) { timeline in
-            Canvas { context, size in
-                draw(phase, at: timeline.date.timeIntervalSinceReferenceDate, in: &context, size)
+        GeometryReader { frame in
+            TimelineView(.animation(minimumInterval: 1.0 / 60, paused: isResting)) { timeline in
+                let time = timeline.date.timeIntervalSinceReferenceDate
+                let field = step(phase, to: time, in: frame.size)
+                DotGrid(color: palette.primary, size: frame.size) { field.dots(at: time, $0) }
+                    .background { glow(field.energy) }
             }
         }
         .allowsHitTesting(false)
@@ -278,28 +281,24 @@ private struct DotFieldView: View {
         }
     }
 
-    private func draw(_ phase: DotField.Phase, at time: Double, in context: inout GraphicsContext, _ size: CGSize) {
-        let columns = DotField.count(in: size.width), rows = DotField.count(in: size.height)
-        guard columns > 0, rows > 0 else { return }
+    private func step(_ phase: DotField.Phase, to time: Double, in size: CGSize) -> DotField {
         box.field.step(
-            to: time, columns: columns, rows: rows, phase: phase, since: phaseStart.timeIntervalSinceReferenceDate,
+            to: time, columns: DotField.count(in: size.width), rows: DotField.count(in: size.height),
+            phase: phase, since: phaseStart.timeIntervalSinceReferenceDate,
             sound: voice.sound, ripple: ripple?.timeIntervalSinceReferenceDate, isStill: reduceMotion
         )
-        let left = (size.width - (Double(columns) * DotField.pitch - DotField.pitch + DotField.dot)) / 2
-        let glow = Gradient(colors: [palette.primary.opacity(0.14 * box.field.energy), palette.primary.opacity(0)])
-        // Stretched sideways, so it has faded out before it reaches the top.
-        var wide = context
-        wide.translateBy(x: size.width / 2, y: size.height)
-        wide.scaleBy(x: size.width * 0.4 / size.height, y: 1)
-        wide.fill(
-            Path(CGRect(x: -size.height, y: -size.height, width: size.height * 2, height: size.height)),
-            with: .radialGradient(glow, center: .zero, startRadius: 0, endRadius: size.height)
-        )
-        let pen = DotPen(context, palette.primary)
-        box.field.dots(at: time) { column, row, opacity in
-            pen.dot(
-                x: left + Double(column) * DotField.pitch, y: size.height - DotField.dot - Double(row) * DotField.pitch,
-                opacity: opacity
+        return box.field
+    }
+
+    private func glow(_ energy: Double) -> some View {
+        Canvas { context, size in
+            let glow = Gradient(colors: [palette.primary.opacity(0.14 * energy), palette.primary.opacity(0)])
+            // Stretched sideways, so it has faded out before it reaches the top.
+            context.translateBy(x: size.width / 2, y: size.height)
+            context.scaleBy(x: size.width * 0.4 / size.height, y: 1)
+            context.fill(
+                Path(CGRect(x: -size.height, y: -size.height, width: size.height * 2, height: size.height)),
+                with: .radialGradient(glow, center: .zero, startRadius: 0, endRadius: size.height)
             )
         }
     }

@@ -18,30 +18,6 @@ public extension View {
     }
 }
 
-/// Draws the small squares of the voice bar and the quote of the day.
-/// Each is a shape of its own: with thousands in one path, iOS leaves stray pixels around some of them.
-public struct DotPen {
-    private let context: GraphicsContext
-    /// Looked up once, not for every square.
-    private let shades: [GraphicsContext.Shading]
-
-    public init(_ context: GraphicsContext, _ color: Color) {
-        let count = 24
-        self.context = context
-        shades = (1...count).map { context.resolve(.color(color.opacity(Double($0) / Double(count)))) }
-    }
-
-    public func dot(x: Double, y: Double, opacity: Double) {
-        let shade = Int((opacity * Double(shades.count)).rounded(.up))
-        guard shade > 0 else { return }
-        let square = CGRect(x: x, y: y, width: DotField.dot, height: DotField.dot)
-        context.fill(
-            Path(roundedRect: square, cornerRadius: DotField.corner, style: .circular),
-            with: shades[min(shade, shades.count) - 1]
-        )
-    }
-}
-
 private struct ScreenStyle: ViewModifier {
     @Environment(\.byheartPalette) private var palette
 

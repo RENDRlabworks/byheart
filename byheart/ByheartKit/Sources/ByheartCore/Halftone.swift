@@ -8,13 +8,13 @@ public enum Halftone {
     public static let behindWords = 0.32
     public static let strongest = 0.58
 
-    /// Calls `put` with the top left corner of every square that shows, and how strong it is from 0 to 1.
+    /// Calls `put` with the column, the row counted from the bottom, and the opacity of every square that shows.
     /// `seed` picks the shape of the cloud. `wordsEnd` is where the author and source stop.
     public static func squares(
-        width: Double, height: Double, time: Double, seed: Double, wordsEnd: Double = 0, _ put: (Double, Double, Double) -> Void
+        width: Double, height: Double, time: Double, seed: Double, wordsEnd: Double = 0, _ put: (Int, Int, Double) -> Void
     ) {
         let columns = DotField.count(in: width), rows = DotField.count(in: height)
-        let left = (width - (Double(columns) * DotField.pitch - DotField.pitch + DotField.dot)) / 2
+        let left = DotField.left(in: width)
         let open = max(width * 0.38, wordsEnd - 18)
         for column in 0..<columns {
             let x = left + Double(column) * DotField.pitch
@@ -29,7 +29,7 @@ public enum Halftone {
                 let strength = ease((cloud - 0.36 - own) / 0.36)
                 guard strength >= 0.04 else { continue }
                 let room = ease((x - open) / (width * 0.45)) * ease((112 - up) / 80)
-                put(x, y, strength * (behindWords + (strongest - behindWords) * room))
+                put(column, row, strength * (behindWords + (strongest - behindWords) * room))
             }
         }
     }
