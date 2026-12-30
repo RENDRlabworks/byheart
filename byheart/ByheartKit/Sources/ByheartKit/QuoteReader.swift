@@ -4,10 +4,24 @@ import SwiftUI
 /// The full quote with its details underneath.
 public struct QuoteReader: View {
     @Environment(\.byheartPalette) private var palette
-    let quote: Quote
+    private let quote: QuoteDraft
+    private let topics: String
+    private let tags: [(name: String, hex: String)]
+    private let dateAdded: Date?
 
     public init(_ quote: Quote) {
-        self.quote = quote
+        self.quote = quote.draft
+        topics = ""
+        tags = quote.sortedTags.map { ($0.name, $0.colorHex) }
+        dateAdded = quote.dateAdded
+    }
+
+    /// One that is not in the library yet.
+    public init(_ new: CatalogQuote, topics: [String]) {
+        quote = QuoteDraft(text: new.text, author: new.author, source: new.source)
+        self.topics = topics.joined(separator: ", ")
+        tags = []
+        dateAdded = nil
     }
 
     public var body: some View {
@@ -23,14 +37,17 @@ public struct QuoteReader: View {
                     detail("Source", quote.source)
                     detail("Page", quote.page)
                     detail("Note", quote.note)
-                    if !quote.sortedTags.isEmpty {
+                    detail("Topics", topics)
+                    if !tags.isEmpty {
                         row("Tags") {
                             FlowLayout {
-                                ForEach(quote.sortedTags) { TagLabel($0.name, hex: $0.colorHex) }
+                                ForEach(tags, id: \.name) { TagLabel($0.name, hex: $0.hex) }
                             }
                         }
                     }
-                    row("Added") { Text(quote.dateAdded, format: .dateTime.day().month(.wide).year()) }
+                    if let dateAdded {
+                        row("Added") { Text(dateAdded, format: .dateTime.day().month(.wide).year()) }
+                    }
                 }
                 .overlay(alignment: .top) { Hairline() }
             }

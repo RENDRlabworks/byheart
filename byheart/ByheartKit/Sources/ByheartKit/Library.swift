@@ -73,10 +73,20 @@ public struct Library {
 
     // MARK: Quotes
 
+    /// Adds a quote from the collection under the id it has there. One that was deleted comes back.
     @discardableResult
-    public func add(_ draft: QuoteDraft) throws -> Quote {
+    public func add(_ new: CatalogQuote, tags: [String]) throws -> Quote {
+        if let known = quote(new.id) {
+            if known.dateDeleted != nil { try putBack(known) }
+            return known
+        }
+        return try add(QuoteDraft(text: new.text, author: new.author, source: new.source, tags: tags), id: new.id)
+    }
+
+    @discardableResult
+    public func add(_ draft: QuoteDraft, id: UUID = UUID()) throws -> Quote {
         try saving {
-            let quote = Quote()
+            let quote = Quote(uuid: id)
             context.insert(quote)
             var shelf = TagShelf(try tags(), context)
             apply(draft.cleaned, to: quote, using: &shelf)

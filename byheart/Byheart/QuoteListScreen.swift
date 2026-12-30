@@ -24,7 +24,10 @@ enum QuoteAction { case copy, favorite, edit, delete }
 struct QuoteListScreen: View {
     let browsing: Browsing
     let today: UUID?
+    /// Today's quote, when it comes from the collection.
+    let new: CatalogQuote?
     let act: (QuoteAction, Quote) -> Void
+    let actOnNew: (NewQuoteAction, CatalogQuote) -> Void
     let add: () -> Void
     let export: () -> Void
     let changed: () -> Void
@@ -47,9 +50,13 @@ struct QuoteListScreen: View {
             entries: order.sorted(quotes.map(QuoteEntry.init), author: \.author),
             tags: tags.map { TagEntry($0, count: counts[$0.uuid, default: 0]) }.sorted { ($1.count, $0.name) < ($0.count, $1.name) },
             today: showsDaily ? today : nil,
+            new: showsDaily ? new : nil,
             backup: isBackupDue ? BackupNotice(lastExport: Date(stamp: lastExport), export: export) { snoozed = Date.now.timeIntervalSince1970 } : nil,
             act: { action, id in
                 if let quote = quotes.first(where: { $0.uuid == id }) { act(action, quote) }
+            },
+            actOnNew: { action in
+                if let new { actOnNew(action, new) }
             },
             add: add
         )
@@ -118,13 +125,15 @@ private struct QuoteBrowser: View {
     let entries: [QuoteEntry]
     let tags: [TagEntry]
     let today: UUID?
+    let new: CatalogQuote?
     let backup: BackupNotice?
     let act: (QuoteAction, UUID) -> Void
+    let actOnNew: (NewQuoteAction) -> Void
     let add: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// With fewer quotes than this, the quote of the day only repeats what is right below it.
+    /// With fewer quotes than this, one from the library only repeats what is right below it.
     private static let enoughForDaily = 3
 
     var body: some View {
@@ -151,7 +160,10 @@ private struct QuoteBrowser: View {
             ScrollView {
                 Group {
                     if entries.isEmpty {
-                        welcome
+                        VStack(spacing: 16) {
+                            dailyCard
+                            welcome
+                        }
                     } else {
                         library(results, query: query, isFiltered: isFiltered)
                     }
@@ -163,13 +175,19 @@ private struct QuoteBrowser: View {
         }
     }
 
+    @ViewBuilder
+    private var dailyCard: some View {
+        let saved = entries.first { $0.uuid == today }
+        if let entry = saved.map(DailyEntry.init) ?? new.map(DailyEntry.init), new != nil || entries.count >= Self.enoughForDaily {
+            DailyCard(entry: entry, act: { act($0, entry.uuid) }, actOnNew: actOnNew).transition(fadeIn)
+        }
+    }
+
     private func library(_ results: [QuoteEntry], query: SearchQuery, isFiltered: Bool) -> some View {
         VStack(spacing: 16) {
             if !isFiltered {
                 backup
-                if entries.count >= Self.enoughForDaily, let quote = entries.first(where: { $0.uuid == today }) {
-                    DailyCard(entry: quote) { act($0, quote.uuid) }.transition(fadeIn)
-                }
+                dailyCard
             }
             VStack(spacing: 0) {
                 header(showing: results.count, isFiltered: isFiltered)

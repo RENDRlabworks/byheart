@@ -148,6 +148,7 @@ final class SafekeepingTests: XCTestCase {
         let name = "SafekeepingTests"
         let settings = try XCTUnwrap(UserDefaults(suiteName: name))
         settings.removePersistentDomain(forName: name)
+        settings.set(DailySource.library.rawValue, forKey: DailyQuote.sourceKey)
         return settings
     }
 
@@ -193,5 +194,61 @@ final class SafekeepingTests: XCTestCase {
         XCTAssertNotNil(daily.today)
         XCTAssertNotEqual(daily.today, gone)
         XCTAssertFalse(daily.requests(container.mainContext, now: now).contains { $0.content.userInfo[DailyQuote.quoteKey] as? String == gone.uuidString })
+    }
+
+    private var collection: Catalog {
+        Catalog(version: 1, topics: [.init(id: "time", name: "Time"), .init(id: "work", name: "Work")], quotes: (0..<12).map {
+            CatalogQuote(id: UUID(), text: "New quote \($0)", author: "Seneca", topics: [$0 < 6 ? "time" : "work"])
+        })
+    }
+
+    func testANewQuoteCanBeAdded() throws {
+        let settings = try emptySettings()
+        settings.removeObject(forKey: DailyQuote.sourceKey)
+        settings.set(true, forKey: DailyQuote.notifiesKey)
+        try library.add(QuoteDraft(text: "Mine"))
+        let daily = DailyQuote(defaults: settings, catalog: collection)
+        daily.refresh(container.mainContext, now: now)
+        let new = try XCTUnwrap(daily.today.flatMap(daily.catalog.quote), "New quotes are what you get at first")
+        XCTAssertEqual(daily.requests(container.mainContext, now: now).last?.content.title, "Quote of the day")
+
+        let added = try library.add(new, tags: ["time"])
+        XCTAssertEqual(added.uuid, new.id)
+        XCTAssertEqual(added.sortedTags.map(\.name), ["time"])
+        XCTAssertEqual(try library.add(new, tags: ["time"]).persistentModelID, added.persistentModelID, "Adding twice changes nothing")
+        daily.refresh(container.mainContext, now: now)
+        XCTAssertEqual(daily.today, new.id, "It stays for the rest of the day")
+        daily.refresh(container.mainContext, now: now + 86_400)
+        XCTAssertNotEqual(daily.today, new.id, "And is not offered again")
+
+        try library.delete(added)
+        for day in 2..<13 {
+            daily.refresh(container.mainContext, now: now + Double(day) * 86_400)
+            XCTAssertNotEqual(daily.today, new.id, "A deleted quote was offered again")
+        }
+        XCTAssertNil(try library.add(new, tags: []).dateDeleted)
+        XCTAssertEqual(try container.mainContext.fetchCount(Library.newestFirst), 2, "It came back instead of being added again")
+    }
+
+    func testTopicsAndAnother() throws {
+        let settings = try emptySettings()
+        settings.set(DailySource.new.rawValue, forKey: DailyQuote.sourceKey)
+        settings.set("work", forKey: DailyQuote.topicsKey)
+        let daily = DailyQuote(defaults: settings, catalog: collection)
+        daily.refresh(container.mainContext, now: now)
+        var seen: Set<UUID> = []
+        for _ in 0..<6 {
+            let new = try XCTUnwrap(daily.today.flatMap(daily.catalog.quote))
+            XCTAssertEqual(new.topics, ["work"])
+            XCTAssertTrue(seen.insert(new.id).inserted, "The same quote again before the others")
+            daily.showAnother(container.mainContext, now: now)
+        }
+        settings.set("time", forKey: DailyQuote.topicsKey)
+        daily.refresh(container.mainContext, now: now)
+        XCTAssertEqual(daily.today.flatMap(daily.catalog.quote)?.topics, ["time"], "Other topics count at once")
+    }
+
+    func testTheCollectionIsInTheApp() throws {
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(Catalog.shipped).quotes.count, 200)
     }
 }

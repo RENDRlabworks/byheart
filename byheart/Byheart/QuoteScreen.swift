@@ -14,9 +14,16 @@ struct QuoteScreen: View {
     @State private var isDeleting = false
     @State private var copies = 0
     @State private var justCopied = false
+    /// The same quote in the collection, shown while it is not in the library.
+    private let new: CatalogQuote?
+    private let topics: [String]
+    private let add: (CatalogQuote) -> Void
     private let delete: (Quote) -> Void
 
-    init(id: UUID, delete: @escaping (Quote) -> Void) {
+    init(id: UUID, new: CatalogQuote?, topics: [String], add: @escaping (CatalogQuote) -> Void, delete: @escaping (Quote) -> Void) {
+        self.new = new
+        self.topics = topics
+        self.add = add
         self.delete = delete
         _matches = Query(filter: #Predicate<Quote> { $0.uuid == id })
     }
@@ -25,7 +32,7 @@ struct QuoteScreen: View {
         Group {
             if let quote = matches.first, quote.dateDeleted == nil || isDeleting {
                 QuoteReader(quote)
-                    .safeAreaInset(edge: .bottom, spacing: 0) { actions(quote) }
+                    .safeAreaInset(edge: .bottom, spacing: 0) { actions { buttons(quote) } }
                     .sheet(isPresented: $isEditing) {
                         QuoteForm(.edit(quote)) { isEditing = false }
                     }
@@ -47,6 +54,8 @@ struct QuoteScreen: View {
                         }
                     }
                     .sensoryFeedback(.selection, trigger: quote.isFavorite)
+            } else if let new {
+                QuoteReader(new, topics: topics).safeAreaInset(edge: .bottom, spacing: 0) { actions { buttons(new) } }
             } else {
                 Text("This quote was deleted.").foregroundStyle(palette.textMuted).primerScreen()
             }
@@ -55,10 +64,10 @@ struct QuoteScreen: View {
         .sensoryFeedback(.success, trigger: copies)
     }
 
-    private func actions(_ quote: Quote) -> some View {
+    private func actions(@ViewBuilder _ buttons: () -> some View) -> some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 8) { buttons(quote) }.labelStyle(ActionLabelStyle(showsTitle: true))
-            HStack(spacing: 8) { buttons(quote) }.labelStyle(ActionLabelStyle(showsTitle: false))
+            HStack(spacing: 8, content: buttons).labelStyle(ActionLabelStyle(showsTitle: true))
+            HStack(spacing: 8, content: buttons).labelStyle(ActionLabelStyle(showsTitle: false))
         }
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .padding(.horizontal, 16)
@@ -69,8 +78,25 @@ struct QuoteScreen: View {
 
     @ViewBuilder
     private func buttons(_ quote: Quote) -> some View {
+        sendButtons(quote.draft.shareText)
+        Button { isEditing = true } label: { Label("Edit", systemImage: "pencil") }
+            .buttonStyle(PrimerButtonStyle(fillsWidth: true))
+        Button { isConfirming = true } label: { Label("Delete", systemImage: "trash") }
+            .buttonStyle(PrimerButtonStyle(.danger, fillsWidth: true))
+    }
+
+    @ViewBuilder
+    private func buttons(_ new: CatalogQuote) -> some View {
+        sendButtons(new.shareText)
+        Button { add(new) } label: { Label("Add to library", systemImage: "plus") }
+            .buttonStyle(PrimerButtonStyle(.primary, fillsWidth: true))
+            .accessibilityIdentifier("add-new-quote")
+    }
+
+    @ViewBuilder
+    private func sendButtons(_ text: String) -> some View {
         Button {
-            UIPasteboard.general.string = quote.draft.shareText
+            UIPasteboard.general.string = text
             copies += 1
             AccessibilityNotification.Announcement("Copied").post()
         } label: {
@@ -83,12 +109,8 @@ struct QuoteScreen: View {
             try? await Task.sleep(for: .seconds(1.5))
             if !Task.isCancelled { justCopied = false }
         }
-        ShareLink(item: quote.draft.shareText) { Label("Share", systemImage: "square.and.arrow.up") }
+        ShareLink(item: text) { Label("Share", systemImage: "square.and.arrow.up") }
             .buttonStyle(PrimerButtonStyle(fillsWidth: true))
-        Button { isEditing = true } label: { Label("Edit", systemImage: "pencil") }
-            .buttonStyle(PrimerButtonStyle(fillsWidth: true))
-        Button { isConfirming = true } label: { Label("Delete", systemImage: "trash") }
-            .buttonStyle(PrimerButtonStyle(.danger, fillsWidth: true))
     }
 }
 

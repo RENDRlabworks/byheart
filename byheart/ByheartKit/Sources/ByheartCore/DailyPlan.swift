@@ -3,8 +3,16 @@ import Foundation
 /// Which quote belongs to which day. Every quote gets a turn before any comes round again,
 /// and a day keeps its quote however much the library changes.
 public struct DailyPlan: Codable, Equatable, Sendable {
+    /// A quote the reader did not want on that day.
+    private struct Pass: Codable, Equatable {
+        let id: UUID
+        let day: Int
+    }
+
     /// Day number to quote. Past days stay, once per quote, to know who has waited longest.
     public private(set) var picks: [Int: UUID]
+    /// The latest last.
+    private var passes: [Pass] = []
 
     public init(picks: [Int: UUID] = [:]) {
         self.picks = picks
@@ -13,22 +21,43 @@ public struct DailyPlan: Codable, Equatable, Sendable {
     /// Fills `days` days starting with `today`. Later days are chosen afresh each time,
     /// so a quote saved now can turn up tomorrow.
     public mutating func refresh(quotes: [UUID], from today: Int, days: Int) {
-        let known = Set(quotes)
-        var fixed = picks.filter { $0.key <= today && known.contains($0.value) }
-        var lastTurn: [UUID: Int] = [:]
-        for (day, id) in fixed { lastTurn[id] = max(day, lastTurn[id] ?? day) }
-        fixed = fixed.filter { $0.key == today || lastTurn[$0.value] == $0.key }
+        refresh(pools: [quotes], from: today, days: days)
+    }
 
-        for day in today..<(today + max(1, days)) where fixed[day] == nil {
-            let next = known.min { first, second in
-                let turns = (lastTurn[first] ?? .min, lastTurn[second] ?? .min)
-                return turns.0 == turns.1 ? Self.shuffle(first, day) < Self.shuffle(second, day) : turns.0 < turns.1
+    /// The pools take turns, a day each. `remembering` are quotes that cannot be picked now, but may be again later,
+    /// so when they last had a turn is worth keeping.
+    public mutating func refresh(pools: [[UUID]], remembering: [UUID] = [], from today: Int, days: Int) {
+        let pools = pools.map(Set.init).filter { !$0.isEmpty }
+        let open = pools.reduce(into: Set<UUID>()) { $0.formUnion($1) }
+        let known = open.union(remembering)
+        var fixed = picks.filter { $0.key < today ? known.contains($0.value) : $0.key == today && open.contains($0.value) }
+        var lastTurn: [UUID: (day: Int, order: Int)] = [:]
+        for (day, id) in fixed { lastTurn[id] = (max(day, lastTurn[id]?.day ?? day), 0) }
+        fixed = fixed.filter { $0.key == today || lastTurn[$0.value]?.day == $0.key }
+        passes.removeAll { !known.contains($0.id) }
+        for (index, pass) in passes.enumerated() where pass.day >= lastTurn[pass.id]?.day ?? .min {
+            lastTurn[pass.id] = (pass.day, index + 1)
+        }
+
+        if !pools.isEmpty {
+            for day in today..<(today + max(1, days)) where fixed[day] == nil {
+                let next = pools[abs(day) % pools.count].min { first, second in
+                    let turns = (lastTurn[first] ?? (.min, 0), lastTurn[second] ?? (.min, 0))
+                    return turns.0 == turns.1 ? Self.shuffle(first, day) < Self.shuffle(second, day) : turns.0 < turns.1
+                }
+                guard let next else { break }
+                fixed[day] = next
+                lastTurn[next] = (day, 0)
             }
-            guard let next else { break }
-            fixed[day] = next
-            lastTurn[next] = day
         }
         picks = fixed
+    }
+
+    /// Takes that day's quote away, to the back of the line. The next `refresh` picks another.
+    public mutating func pass(on day: Int) {
+        guard let id = picks.removeValue(forKey: day) else { return }
+        passes.removeAll { $0.id == id }
+        passes.append(Pass(id: id, day: day))
     }
 
     /// Mixes the order without leaving it to chance, so the same library always gets the same plan.

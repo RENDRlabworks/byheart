@@ -8,10 +8,13 @@ struct SettingsScreen: View {
     @Environment(\.byheartPalette) private var palette
     @Environment(\.openURL) private var openURL
     let theme: ByheartTheme
+    let topicCount: Int
     let refreshDaily: () -> Void
 
     @Query(Library.recentlyDeleted) private var deleted: [Quote]
     @AppStorage(DailyQuote.isShownKey, store: ByheartTheme.defaults) private var showsDaily = true
+    @AppStorage(DailyQuote.sourceKey, store: ByheartTheme.defaults) private var source: DailySource = .new
+    @AppStorage(DailyQuote.topicsKey, store: ByheartTheme.defaults) private var topics = TopicPicks()
     @AppStorage(DailyQuote.notifiesKey, store: ByheartTheme.defaults) private var notifies = false
     @AppStorage(DailyQuote.minutesKey, store: ByheartTheme.defaults) private var minutes = DailyQuote.defaultMinutes
     @AppStorage(BackupReminder.lastExportKey, store: ByheartTheme.defaults) private var lastExport = 0.0
@@ -25,6 +28,8 @@ struct SettingsScreen: View {
                 }
                 section("Quote of the day") {
                     toggle("Show in library", isOn: $showsDaily).accessibilityIdentifier("daily-shown")
+                    sourcePicker
+                    if source != .library { link("Topics", topicsLabel, to: .topics) }
                     toggle("Daily notification", isOn: $notifies).accessibilityIdentifier("daily-notifies")
                     if notifies { timePicker }
                     if isRefused { refusal }
@@ -49,6 +54,7 @@ struct SettingsScreen: View {
         .task { if notifies { await notifiesChanged(to: true) } }
         .onChange(of: notifies) { _, isOn in Task { await notifiesChanged(to: isOn) } }
         .onChange(of: minutes) { refreshDaily() }
+        .onChange(of: source) { refreshDaily() }
     }
 
     // MARK: Rows
@@ -102,6 +108,25 @@ struct SettingsScreen: View {
             .overlay(alignment: .top) { Hairline() }
     }
 
+    private var sourcePicker: some View {
+        Menu {
+            Picker("Quotes from", selection: $source) {
+                ForEach(DailySource.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+        } label: {
+            HStack(spacing: 8) {
+                line("Quotes from", source.title)
+                Image(systemName: "chevron.up.chevron.down").font(.system(size: 12, weight: .medium)).foregroundStyle(palette.textMuted)
+            }
+            .foregroundStyle(palette.text)
+            .settingsRow()
+            .contentShape(Rectangle())
+        }
+        .overlay(alignment: .top) { Hairline() }
+        .accessibilityLabel("Quotes from, \(source.title)")
+        .accessibilityIdentifier("daily-source")
+    }
+
     private var timePicker: some View {
         DatePicker(selection: time, displayedComponents: .hourAndMinute) { Text("Time").font(.geist(15)) }
             .settingsRow()
@@ -137,6 +162,8 @@ struct SettingsScreen: View {
             minutes = (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
         }
     }
+
+    private var topicsLabel: String { topics.ids.isEmpty ? "All" : "\(topics.ids.count) of \(topicCount)" }
 
     private var lastExportLabel: String {
         guard let date = Date(stamp: lastExport) else { return "Never exported" }

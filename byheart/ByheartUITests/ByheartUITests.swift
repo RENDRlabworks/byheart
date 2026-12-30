@@ -237,6 +237,72 @@ final class ByheartUITests: XCTestCase {
         XCTAssertFalse(card.exists)
     }
 
+    func testNewQuotes() {
+        launch("-demo", "-demo-new")
+        let card = app.buttons["daily-quote"], add = app.buttons["daily-add"], star = app.buttons["daily-favorite"]
+        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        XCTAssertTrue(card.label.contains("castles in the air"))
+        XCTAssertFalse(star.exists)
+        app.buttons["daily-another"].tap()
+        let isAnother = expectation(for: NSPredicate(format: "NOT (label CONTAINS 'castles in the air')"), evaluatedWith: card)
+        wait(for: [isAnother], timeout: 5)
+        sleep(1)
+        snap("new-another")
+        card.tap()
+        XCTAssertTrue(app.buttons["add-new-quote"].waitForExistence(timeout: 5))
+        snap("new-quote")
+        app.buttons["add-new-quote"].tap()
+        XCTAssertTrue(app.buttons["Edit"].waitForExistence(timeout: 5), "It should now be a quote like any other")
+        sleep(1)
+        snap("new-quote-added")
+        app.buttons["Back"].firstMatch.tap()
+        waitForCount("9 quotes")
+        XCTAssertTrue(star.exists)
+        XCTAssertFalse(add.exists)
+
+        openSettings()
+        let topics = app.buttons["settings-Topics"]
+        XCTAssertTrue(topics.label.contains("All"))
+        topics.tap()
+        XCTAssertTrue(app.buttons["topic-nature"].waitForExistence(timeout: 5))
+        for name in ["topic-humor", "topic-nature"] { app.buttons[name].tap() }
+        XCTAssertTrue(app.buttons["topic-nature"].isSelected)
+        XCTAssertFalse(app.buttons["topic-work"].isSelected)
+        snap("topics-picked")
+        app.buttons["Back"].firstMatch.tap()
+        let isCounted = expectation(for: NSPredicate(format: "label CONTAINS '2 of 14'"), evaluatedWith: topics)
+        wait(for: [isCounted], timeout: 5)
+        snap("settings-new")
+        app.buttons["daily-source"].tap()
+        XCTAssertTrue(app.buttons["My library"].waitForExistence(timeout: 5))
+        sleep(1)
+        snap("settings-source")
+        app.buttons["My library"].tap()
+        XCTAssertTrue(topics.waitForNonExistence(timeout: 5), "Topics only sort new quotes")
+        app.buttons["Back"].firstMatch.tap()
+        XCTAssertTrue(star.waitForExistence(timeout: 5))
+        XCTAssertFalse(add.exists)
+    }
+
+    func testANewQuoteInAnEmptyLibrary() {
+        launch("-demo-empty", "-demo-new")
+        let card = app.buttons["daily-quote"]
+        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        snap("new-empty")
+        card.press(forDuration: 1.2)
+        XCTAssertTrue(app.buttons["Choose topics"].waitForExistence(timeout: 5))
+        sleep(1)
+        snap("new-menu")
+        app.buttons["Copy"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Choose topics"].waitForNonExistence(timeout: 5))
+        app.buttons["daily-add"].tap()
+        XCTAssertTrue(app.staticTexts["Added to your library"].waitForExistence(timeout: 5))
+        waitForCount("1 quote")
+        XCTAssertTrue(app.buttons["daily-favorite"].exists)
+        sleep(1)
+        snap("new-added")
+    }
+
     func testBackupReminder() {
         launch("-demo", "-demo-backup-due")
         let reminder = app.staticTexts["Back up your quotes"]
@@ -485,6 +551,15 @@ final class ByheartUITests: XCTestCase {
         app.buttons["settings-Save from Safari and Books"].tap()
         XCTAssertTrue(app.staticTexts["Save a quote"].waitForExistence(timeout: 5))
         snap("\(mode)-10-help")
+
+        launch("-demo", "-demo-new")
+        XCTAssertTrue(app.buttons["daily-add"].waitForExistence(timeout: 10))
+        snap("\(mode)-11-new")
+        openSettings()
+        app.buttons["settings-Topics"].tap()
+        XCTAssertTrue(app.buttons["topic-calm"].waitForExistence(timeout: 5))
+        app.buttons["topic-calm"].tap()
+        snap("\(mode)-12-topics")
     }
 
     /// Looks at one pixel of bare canvas in the left margin.

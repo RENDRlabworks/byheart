@@ -5,7 +5,7 @@ import SwiftData
 import SwiftUI
 
 /// Sample quotes in memory, for UI tests and screenshots. Launch with `-demo` or `-demo-empty`,
-/// and add `-demo-backup-due` to see the reminder.
+/// add `-demo-backup-due` to see the reminder, and `-demo-new` for a quote of the day that is not in the library.
 enum DemoLibrary {
     static var isRequested: Bool { !Set(["-demo", "-demo-empty"]).isDisjoint(with: arguments) }
     private static var arguments: [String] { ProcessInfo.processInfo.arguments }
@@ -20,7 +20,7 @@ enum DemoLibrary {
             let quote = try library.add(draft)
             quote.dateAdded = Date(timeIntervalSinceNow: Double(index - quotes.count) * 86_400)
             quote.isFavorite = ["Seneca", "William Morris"].contains(quote.author) && !quote.source.hasPrefix("Letters")
-            if quote.author == "William Morris" { show(quote) }
+            if quote.author == "William Morris", !arguments.contains("-demo-new") { show(quote.uuid) }
         }
         let gone = try library.add(QuoteDraft(text: "The unexamined life is not worth living.", author: "Socrates", source: "Apology"))
         try library.delete(gone, now: Date(timeIntervalSinceNow: -12 * 86_400))
@@ -31,16 +31,21 @@ enum DemoLibrary {
     @MainActor
     private static func resetSettings() {
         let settings = ByheartTheme.defaults
-        for key in [QuoteOrder.key, DailyQuote.isShownKey, DailyQuote.notifiesKey, DailyQuote.minutesKey, DailyQuote.planKey, BackupReminder.snoozedKey] {
+        for key in [QuoteOrder.key, DailyQuote.isShownKey, DailyQuote.notifiesKey, DailyQuote.minutesKey, DailyQuote.planKey, DailyQuote.topicsKey, DailyQuote.sourceKey, BackupReminder.snoozedKey] {
             settings.removeObject(forKey: key)
+        }
+        if arguments.contains("-demo-new") {
+            CatalogFile.atLaunch.quotes.first.map { show($0.id) }
+        } else {
+            settings.set(DailySource.library.rawValue, forKey: DailyQuote.sourceKey)
         }
         settings.set(arguments.contains("-demo-backup-due") ? 0 : Date.now.timeIntervalSince1970, forKey: BackupReminder.lastExportKey)
     }
 
     /// Makes this the quote of the day, so screenshots do not change from run to run.
     @MainActor
-    private static func show(_ quote: Quote) {
-        let plan = DailyPlan(picks: [DailyPlan.day(of: .now): quote.uuid])
+    private static func show(_ id: UUID) {
+        let plan = DailyPlan(picks: [DailyPlan.day(of: .now): id])
         ByheartTheme.defaults.set(try? JSONEncoder().encode(plan), forKey: DailyQuote.planKey)
     }
 

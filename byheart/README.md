@@ -1,6 +1,6 @@
 # Byheart
 
-An iPhone app for saving, tagging and quickly finding quotes from books, talks and articles. One person, no accounts, no network beyond iCloud and, for some languages, Apple's speech recognition.
+An iPhone app for saving, tagging and quickly finding quotes from books, talks and articles. One person, no accounts, no network beyond iCloud, a daily look for new quotes and, for some languages, Apple's speech recognition.
 
 Requires iOS 18 or later. For a native preview without installing Xcode, use [TestFlight with GitHub Actions](TESTFLIGHT.md). The first internal build stores quotes locally and supports sharing from Safari.
 
@@ -12,7 +12,8 @@ Open Settings, then Theme. Choose Ember, Tide, Moss, Clay, Dusk, Fern, Cherry, S
 
 The gear in the library toolbar opens Settings: theme, quote of the day, export and import, Recently Deleted, help and the version.
 
-- **Quote of the day** gives every quote a turn before any repeats. It shows at the top of the library and, if you turn it on, as a daily notification. The star on the card adds it to your favorites. The next 30 are always waiting, so opening the app once a month keeps them coming.
+- **Quote of the day** shows at the top of the library and, if you turn it on, as a daily notification. It comes from Byheart's own collection, from your library, or from both in turn. Every quote gets a turn before any repeats. The next 30 are always waiting, so opening the app once a month keeps the notifications coming.
+- **New quotes** have two buttons on the card: one shows another, the other adds the quote to your library with its topics as tags. In your library, the card has a star for your favorites instead. Pick the topics you like in Settings.
 - **Voice:** tap the button in the quote box and say the quote. The dots follow your voice. Speech becomes text on the iPhone when iOS supports that for your language, and otherwise on Apple's servers. No recording is kept. The share sheet has no voice button, because iOS gives extensions no microphone.
 - **Recently Deleted** keeps a deleted quote for 30 days. Exports leave these out, and importing a file puts back any that are in it.
 - **Backup reminder:** builds without iCloud suggest an export once there are five quotes, and again after 30 days if anything new was added.
@@ -39,6 +40,17 @@ Three things worth knowing before changing anything:
 - **Only the app syncs.** The extension writes to the shared store and the app uploads it, either when opened or in a background refresh that iOS schedules. Two processes syncing one store conflict with each other ([TN3164](https://developer.apple.com/documentation/technotes/tn3164-debugging-the-synchronization-of-nspersistentcloudkitcontainer)).
 - **Tags can arrive twice.** CloudKit allows no unique constraints, so two offline phones can both create the same tag. `Library.mergeRepeatedTags` folds them together.
 - **Tag membership is read from `Quote.tags`,** never from `Tag.quotes`, which can lag after the extension saves.
+
+## The collection of new quotes
+
+`ByheartKit/Sources/ByheartKit/Resources/quotes.json` ships with the app. While new quotes are on, the app also looks once a day for a newer version of that file on `main`, so quotes can be added without a new build. The request says nothing about the reader. To change the collection:
+
+1. Edit `quotes.json`. Take quotes from books on [Project Gutenberg](https://www.gutenberg.org) that are out of copyright in the United States, and put the number of the book in `book`. Give a new quote a new `id` (`uuidgen` makes one) and never change an old one, because it links the quote to people's libraries.
+2. Run `python3 Tools/check_quotes.py`. It compares every quote with its book word for word.
+3. Raise `version` by one. Phones ignore the file otherwise.
+4. Merge into `main` once the tests pass.
+
+Leave `format` alone. Raise it only for a change that older versions of the app cannot read, because they then stay with the quotes they have.
 
 ## Export format
 

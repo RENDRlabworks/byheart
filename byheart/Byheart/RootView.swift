@@ -13,6 +13,7 @@ enum Route: Hashable {
     case themes
     case trash
     case help
+    case topics
 }
 
 struct RootView: View {
@@ -21,7 +22,7 @@ struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var path: [Route] = []
     @State private var browsing = Browsing()
-    @State private var daily = DailyQuote()
+    @State private var daily = DailyQuote(catalog: CatalogFile.atLaunch)
     @State private var voice = Self.makeVoice()
     @State private var toast: Toast?
     @State private var isAdding = false
@@ -32,7 +33,7 @@ struct RootView: View {
     var body: some View {
         NavigationStack(path: $path) {
             QuoteListScreen(
-                browsing: browsing, today: daily.today, act: act,
+                browsing: browsing, today: daily.today, new: daily.today.flatMap(daily.catalog.quote), act: act, actOnNew: actOnNew,
                 add: { isAdding = true }, export: { path.append(.transfer) }, changed: refreshDaily, reload: { reloads += 1 }
             )
                 .id(reloads)
@@ -63,6 +64,7 @@ struct RootView: View {
             if phase == .active { try? Library(context).emptyTrash(onlyExpired: true) }
             // Also on the way out, so tomorrow's notification has the latest wording.
             refreshDaily()
+            if phase == .active { Task { await updateCatalog() } }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
             refreshDaily()
@@ -86,20 +88,52 @@ struct RootView: View {
     @ViewBuilder
     private func screen(for route: Route) -> some View {
         switch route {
-        case .quote(let id): QuoteScreen(id: id) { act(.delete, $0) }
+        case .quote(let id):
+            let new = daily.catalog.quote(id)
+            QuoteScreen(id: id, new: new, topics: new.map(daily.catalog.topicNames) ?? [], add: add) { act(.delete, $0) }
         case .tags: TagListScreen()
         case .tag(let id): TagScreen(id: id)
-        case .settings: SettingsScreen(theme: theme, refreshDaily: refreshDaily)
+        case .settings: SettingsScreen(theme: theme, topicCount: daily.catalog.topics.count, refreshDaily: refreshDaily)
         case .transfer: TransferScreen()
         case .themes: ThemeScreen(selection: $theme)
         case .trash: TrashScreen()
         case .help: HelpScreen()
+        case .topics: TopicScreen(catalog: daily.catalog, changed: refreshDaily)
         }
     }
 
     private func refreshDaily() {
         daily.refresh(context)
         daily.schedule(context)
+    }
+
+    private func updateCatalog() async {
+        #if DEBUG
+        if DemoLibrary.isRequested { return }
+        #endif
+        guard daily.source != .library, let newer = await CatalogFile.newer(than: daily.catalog) else { return }
+        daily.catalog = newer
+        refreshDaily()
+    }
+
+    private func add(_ new: CatalogQuote) {
+        // Lowercase like the tags people type.
+        let tags = daily.catalog.topicNames(of: new).map { $0.lowercased() }
+        guard (try? Library(context).add(new, tags: tags)) != nil, path.isEmpty else { return }
+        toast = Toast("Added to your library")
+    }
+
+    private func actOnNew(_ action: NewQuoteAction, _ new: CatalogQuote) {
+        switch action {
+        case .add: add(new)
+        case .another:
+            daily.showAnother(context)
+            daily.schedule(context)
+        case .copy:
+            UIPasteboard.general.string = new.shareText
+            toast = Toast("Copied")
+        case .topics: path.append(.topics)
+        }
     }
 
     private func act(_ action: QuoteAction, _ quote: Quote) {
