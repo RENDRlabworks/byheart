@@ -16,17 +16,10 @@ struct TransferScreen: View {
         case failure(String)
     }
 
-    private struct Export: Identifiable {
-        let file: URL
-        let isBackup: Bool
-        var id: URL { file }
-    }
-
     @Environment(\.modelContext) private var context
     @Query(Library.newestFirst) private var quotes: [Quote]
     @AppStorage(BackupReminder.lastExportKey, store: ByheartTheme.defaults) private var lastExport = 0.0
     @State private var files: Files?
-    @State private var exporting: Export?
     @State private var isPicking = false
     @State private var outcome: Outcome?
 
@@ -53,15 +46,6 @@ struct TransferScreen: View {
         .primerScreen()
         .navigationTitle("Export and import")
         .task(id: quotes.count) { writeFiles() }
-        .sheet(item: $exporting) { export in
-            ShareSheet(file: export.file) { isDone in
-                // Only a JSON file can bring the library back, so only that counts as a backup.
-                if isDone, export.isBackup { lastExport = Date.now.timeIntervalSince1970 }
-                exporting = nil
-            }
-            .ignoresSafeArea()
-            .presentationDetents([.medium, .large])
-        }
         .fileImporter(isPresented: $isPicking, allowedContentTypes: [.json]) { result in
             outcome = read(result)
             if let outcome { announce(outcome) }
@@ -77,9 +61,15 @@ struct TransferScreen: View {
     }
 
     private func export(_ title: String, _ file: URL?, isBackup: Bool) -> some View {
-        Button(title) { exporting = file.map { Export(file: $0, isBackup: isBackup) } }
-            .buttonStyle(PrimerButtonStyle(fillsWidth: true))
-            .disabled(file == nil)
+        Button(title) {
+            guard let file else { return }
+            ShareSheet.open(file) { isDone in
+                // Only a JSON file can bring the library back, so only that counts as a backup.
+                if isDone, isBackup { lastExport = Date.now.timeIntervalSince1970 }
+            }
+        }
+        .buttonStyle(PrimerButtonStyle(fillsWidth: true))
+        .disabled(file == nil)
     }
 
     private var status: String {
@@ -135,15 +125,15 @@ struct TransferScreen: View {
 }
 
 /// The system share sheet. `ShareLink` shows the same one but never says whether anything was saved.
-private struct ShareSheet: UIViewControllerRepresentable {
-    let file: URL
-    let onFinish: (Bool) -> Void
-
-    func makeUIViewController(context: Context) -> UIActivityViewController {
+@MainActor
+private enum ShareSheet {
+    /// Opened over the whole app, because inside a SwiftUI sheet it stays invisible.
+    static func open(_ file: URL, onFinish: @escaping (_ isDone: Bool) -> Void) {
+        let windows = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }
+        guard var top = windows.first?.rootViewController else { return }
+        while let next = top.presentedViewController { top = next }
         let sheet = UIActivityViewController(activityItems: [file], applicationActivities: nil)
         sheet.completionWithItemsHandler = { _, isDone, _, _ in onFinish(isDone) }
-        return sheet
+        top.present(sheet, animated: true)
     }
-
-    func updateUIViewController(_ sheet: UIActivityViewController, context: Context) {}
 }

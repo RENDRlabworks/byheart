@@ -58,6 +58,7 @@ struct SettingsScreen: View {
             Text(title)
                 .font(.geist(13, .semibold))
                 .padding(.horizontal, 16)
+                .padding(.vertical, 6)
                 .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
                 .background(palette.header)
                 .accessibilityAddTraits(.isHeader)

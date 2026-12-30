@@ -216,9 +216,19 @@ final class ByheartUITests: XCTestCase {
         app.buttons["Export"].tap()
         XCTAssertTrue(app.staticTexts["No JSON export yet."].waitForExistence(timeout: 5))
         app.buttons["Export JSON"].tap()
-        XCTAssertTrue(app.descendants(matching: .any)["ActivityListView"].firstMatch.waitForExistence(timeout: 15), "The share sheet did not open")
-        sleep(2)
+        // Goes through with it, because the sheet can exist without being on the screen.
+        let types = [XCUIElement.ElementType.button, .cell].map(\.rawValue)
+        let copy = app.descendants(matching: .any).matching(NSPredicate(format: "elementType IN %@ AND label == 'Copy'", types)).firstMatch
+        let isShown = expectation(for: NSPredicate(format: "exists == 1 AND hittable == 1"), evaluatedWith: copy)
+        wait(for: [isShown], timeout: 20)
+        sleep(1)
         snap("export-sheet")
+        copy.tap()
+        let done = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Last JSON export'")).firstMatch
+        XCTAssertTrue(done.waitForExistence(timeout: 15), "The export was not noticed")
+        app.buttons["Back"].firstMatch.tap()
+        waitForCount("8 quotes")
+        XCTAssertFalse(reminder.exists, "The reminder stayed after an export")
 
         app.terminate()
         launch("-demo", "-demo-backup-due")

@@ -380,6 +380,7 @@ private struct DailyCard: View {
                 Text("Quote of the day")
                     .font(.geist(13, .semibold))
                     .padding(.horizontal, 16)
+                    .padding(.vertical, 6)
                     .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
                     .background(palette.header)
                 Hairline()
