@@ -26,7 +26,15 @@ final class ByheartUITests: XCTestCase {
 
     private func write(_ text: String, in name: String) {
         field(name).tap()
-        field(name).typeText(text)
+        type(text, into: field(name))
+    }
+
+    /// Letters can still be arriving when `typeText` returns, so this gives the last word time to land.
+    private func type(_ text: String, into element: XCUIElement) {
+        element.typeText(text)
+        let last = text.components(separatedBy: CharacterSet(charactersIn: " ,")).last ?? text
+        let hasLanded = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value ENDSWITH[c] %@", last), object: element)
+        _ = XCTWaiter.wait(for: [hasLanded], timeout: 5)
     }
 
     private var rows: XCUIElementQuery { app.buttons.matching(identifier: "quote-row") }
@@ -419,7 +427,7 @@ final class ByheartUITests: XCTestCase {
         waitForCount("1 of 8 quotes")
         app.buttons["Clear search"].tap()
         waitForCount("8 quotes")
-        field("search-input").typeText("life seneca")
+        type("life seneca", into: field("search-input"))
         waitForCount("2 of 8 quotes")
         app.buttons["chip-life"].tap()
         waitForCount("1 of 8 quotes")
@@ -438,7 +446,7 @@ final class ByheartUITests: XCTestCase {
         // Right of the words, where a person taps to carry on writing.
         let note = field("note-input")
         note.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.25)).tap()
-        note.typeText(" Updated.")
+        type(" Updated.", into: note)
         app.buttons["save"].tap()
         XCTAssertTrue(app.staticTexts["Read this one every January. Updated."].waitForExistence(timeout: 5), "The cursor was not at the end")
         app.buttons["Copy"].tap()
@@ -562,6 +570,8 @@ final class ByheartUITests: XCTestCase {
         app.buttons["settings-Topics"].tap()
         XCTAssertTrue(app.buttons["topic-calm"].waitForExistence(timeout: 5))
         app.buttons["topic-calm"].tap()
+        XCTAssertTrue(app.buttons["topic-calm"].isSelected)
+        sleep(1)
         snap("\(mode)-12-topics")
     }
 
