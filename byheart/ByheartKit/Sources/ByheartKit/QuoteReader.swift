@@ -26,7 +26,7 @@ public struct QuoteReader: View {
                     if !quote.sortedTags.isEmpty {
                         row("Tags") {
                             FlowLayout {
-                                ForEach(quote.sortedTags) { TagPill($0.name, hex: $0.colorHex) }
+                                ForEach(quote.sortedTags) { TagLabel($0.name, hex: $0.colorHex) }
                             }
                         }
                     }

@@ -1,6 +1,6 @@
 # Byheart
 
-An iPhone app for saving, tagging and quickly finding quotes from books, talks and articles. One person, no accounts, no network beyond iCloud.
+An iPhone app for saving, tagging and quickly finding quotes from books, talks and articles. One person, no accounts, no network beyond iCloud and, for some languages, Apple's speech recognition.
 
 Requires iOS 18 or later. For a native preview without installing Xcode, use [TestFlight with GitHub Actions](TESTFLIGHT.md). The first internal build stores quotes locally and supports sharing from Safari.
 
@@ -13,6 +13,7 @@ Open Settings, then Theme. Choose Ember, Tide, Moss, Clay, Dusk, Fern, Cherry, S
 The gear in the library toolbar opens Settings: theme, quote of the day, export and import, Recently Deleted, help and the version.
 
 - **Quote of the day** gives every quote a turn before any repeats. It shows at the top of the library and, if you turn it on, as a daily notification. The next 30 are always waiting, so opening the app once a month keeps them coming.
+- **Voice:** tap the button in the quote box and say the quote. The dots follow your voice. Speech becomes text on the iPhone when iOS supports that for your language, and otherwise at Apple. No recording is kept. The share sheet has no voice button, because iOS gives extensions no microphone.
 - **Recently Deleted** keeps a deleted quote for 30 days. Exports leave these out, and importing a file puts back any that are in it.
 - **Backup reminder:** builds without iCloud suggest an export once there are five quotes, and again after 30 days if anything new was added.
 - Press and hold a quote to copy, share, favorite, edit or delete it from the list.

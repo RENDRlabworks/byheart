@@ -15,6 +15,7 @@ public struct QuoteForm: View {
     private enum Field { case text, author, source, page, note }
 
     @Environment(\.modelContext) private var context
+    @Environment(\.voiceInput) private var voice
     @FocusState private var focus: Field?
     @FocusState private var isTagging: Bool
     @State private var draft: QuoteDraft
@@ -44,8 +45,7 @@ public struct QuoteForm: View {
                 .scrollDismissesKeyboard(.interactively)
                 .onChange(of: duplicate) { _, found in
                     guard found != nil else { return }
-                    focus = nil
-                    isTagging = false
+                    closeKeyboard()
                     reveal("form", with: scroller)
                 }
                 // Suggestions open under the last field, where the keyboard would cover them.
@@ -63,13 +63,13 @@ public struct QuoteForm: View {
                 }
                 FlatToolbarItem(.confirmationAction) {
                     Button { save() } label: { Text("Save").font(.geist(16, .semibold)) }
-                        .disabled(!draft.isSavable)
+                        .disabled(!draft.isSavable || isTalking)
                         .accessibilityIdentifier("save")
                 }
             }
         }
         .tint(palette.tint)
-        .interactiveDismissDisabled(draft != original)
+        .interactiveDismissDisabled(draft != original || isTalking)
         .onAppear {
             choices = Library(context).tagChoices()
             if draft.text.isEmpty { focus = .text }
@@ -89,6 +89,8 @@ public struct QuoteForm: View {
         if case .edit = mode { "Edit quote" } else { "Add quote" }
     }
 
+    private var isTalking: Bool { voice.map { $0.phase != .idle } ?? false }
+
     private var isShare: Bool {
         if case .share = mode { true } else { false }
     }
@@ -102,7 +104,13 @@ public struct QuoteForm: View {
                 duplicateNotice(duplicate)
             }
             labeled("Quote") {
-                input("Quote", $draft.text, .text, prompt: "What did they say?", lines: isShare ? 4...10 : 5...12)
+                if let voice, !isShare {
+                    VoiceBar(voice: voice, text: $draft.text, isFocused: focus == .text, focus: { focus = .text }, willListen: closeKeyboard) {
+                        box("Quote", $draft.text, .text, prompt: "What did they say?", lines: 3...12)
+                    }
+                } else {
+                    input("Quote", $draft.text, .text, prompt: "What did they say?", lines: isShare ? 4...10 : 5...12)
+                }
             }
             labeled("Author") {
                 input("Author", $draft.author, .author, prompt: "Optional").textInputAutocapitalization(.words)
@@ -128,7 +136,18 @@ public struct QuoteForm: View {
         }
     }
 
+    private func closeKeyboard() {
+        focus = nil
+        isTagging = false
+    }
+
     private func input(_ label: String, _ value: Binding<String>, _ field: Field, prompt: String, lines: ClosedRange<Int>? = nil) -> some View {
+        box(label, value, field, prompt: prompt, lines: lines)
+            .primerField(isFocused: focus == field) { focus = field }
+    }
+
+    /// The text box alone, without its frame.
+    private func box(_ label: String, _ value: Binding<String>, _ field: Field, prompt: String, lines: ClosedRange<Int>? = nil) -> some View {
         Group {
             let prompt = Text(prompt).foregroundStyle(palette.textMuted)
             if let lines {
@@ -138,7 +157,6 @@ public struct QuoteForm: View {
             }
         }
         .focused($focus, equals: field)
-        .primerField(isFocused: focus == field) { focus = field }
         .accessibilityIdentifier("\(label.lowercased())-input")
     }
 

@@ -86,6 +86,9 @@ final class ByheartUITests: XCTestCase {
         app.buttons["Back"].firstMatch.tap()
         waitForCount("3 of 8 quotes")
         snap("library-ember")
+        app.buttons["Clear"].tap()
+        waitForCount("8 quotes")
+        snap("daily-ember")
 
         app.terminate()
         launch("-demo")
@@ -98,6 +101,11 @@ final class ByheartUITests: XCTestCase {
         XCTAssertTrue(tide.isSelected)
         XCTAssertFalse(ember.isSelected)
         snap("themes-tide")
+        app.buttons["Back"].firstMatch.tap()
+        app.buttons["Back"].firstMatch.tap()
+        waitForCount("8 quotes")
+        snap("daily-tide")
+        openThemes()
         let system = app.buttons["theme-system"]
         system.tap()
         XCTAssertTrue(system.isSelected)
@@ -238,6 +246,76 @@ final class ByheartUITests: XCTestCase {
         waitForCount("8 quotes")
     }
 
+    private func waitForWords(_ text: String) {
+        let hasWords = expectation(for: NSPredicate(format: "label CONTAINS %@", text), evaluatedWith: field("heard"))
+        wait(for: [hasWords], timeout: 10)
+    }
+
+    func testSayingAQuote() {
+        launch("-demo-empty")
+        app.buttons["Add quote"].firstMatch.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10))
+        sleep(1)
+        snap("voice-idle")
+        app.buttons["Talk"].tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+        waitForWords("The only way to")
+        snap("voice-talking")
+        XCTAssertFalse(app.buttons["save"].isEnabled)
+        waitForWords("be one.")
+        app.buttons["Finish"].tap()
+        XCTAssertTrue(app.staticTexts["Writing"].waitForExistence(timeout: 5))
+        snap("voice-writing")
+        XCTAssertTrue(app.staticTexts["Wrote 11 words"].waitForExistence(timeout: 5))
+        snap("voice-written")
+        XCTAssertEqual(field("quote-input").value as? String, "The only way to have a friend is to be one.")
+
+        // Stopping keeps what was there. Talking again adds to it.
+        app.buttons["Talk"].tap()
+        waitForWords("The only")
+        snap("voice-adding")
+        app.buttons["Stop without saving"].tap()
+        XCTAssertTrue(app.buttons["Talk"].waitForExistence(timeout: 5))
+        XCTAssertEqual(field("quote-input").value as? String, "The only way to have a friend is to be one.")
+        write("Emerson", in: "author-input")
+        app.buttons["save"].tap()
+        waitForCount("1 quote")
+        XCTAssertTrue(rows.firstMatch.label.contains("Emerson"))
+    }
+
+    func testVoiceWithoutPermission() {
+        launch("-demo-empty", "-demo-voice-off")
+        app.buttons["Add quote"].firstMatch.tap()
+        app.buttons["Talk"].tap()
+        XCTAssertTrue(app.staticTexts["Byheart cannot hear you"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+        snap("voice-off")
+        write("Typed instead", in: "quote-input")
+        XCTAssertEqual(field("quote-input").value as? String, "Typed instead")
+    }
+
+    /// Nobody speaks here, so this only shows that iOS asks, and that the real listener starts and stops without crashing.
+    func testRealListener() {
+        launch("-demo-empty", "-demo-voice-real")
+        app.buttons["Add quote"].firstMatch.tap()
+        app.buttons["Talk"].tap()
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"]
+        for question in ["speech", "microphone"] where allow.waitForExistence(timeout: 10) {
+            snap("voice-question-\(question)")
+            allow.tap()
+            sleep(2)
+        }
+        snap("voice-real")
+        let stop = app.buttons["Stop without saving"]
+        if stop.waitForExistence(timeout: 5) {
+            sleep(2)
+            if stop.exists { stop.tap() }
+        }
+        XCTAssertTrue(app.buttons["Talk"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.staticTexts["Byheart cannot hear you"].exists)
+        write("Still works", in: "quote-input")
+    }
+
     func testSearchAndTagChips() {
         launch("-demo")
         waitForCount("8 quotes")
@@ -349,6 +427,11 @@ final class ByheartUITests: XCTestCase {
         app.buttons["Edit"].tap()
         XCTAssertTrue(app.buttons["save"].waitForExistence(timeout: 5))
         snap("\(mode)-4-edit")
+        app.buttons["Talk"].tap()
+        XCTAssertTrue(app.staticTexts["Listening 0:03"].waitForExistence(timeout: 10))
+        snap("\(mode)-4-talking")
+        app.buttons["Stop without saving"].tap()
+        XCTAssertTrue(app.buttons["Talk"].waitForExistence(timeout: 5))
         app.buttons["Cancel"].tap()
         app.buttons["Back"].firstMatch.tap()
         app.buttons["Tags"].firstMatch.tap()

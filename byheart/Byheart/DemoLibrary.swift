@@ -56,4 +56,43 @@ enum DemoLibrary {
         QuoteDraft(text: "Begin at once to live, and count each separate day as a separate life.", author: "Seneca", source: "Letters to Lucilius", tags: ["time", "stoicism", "life"]),
     ]
 }
+
+/// Speaks one quote at an even pace, then waits for `finish`. The simulator has no microphone.
+/// `-demo-voice-off` acts as if the microphone is not allowed, and `-demo-voice-real` uses the real thing.
+@MainActor
+@Observable
+final class DemoVoice: VoiceInput {
+    static var isReal: Bool { ProcessInfo.processInfo.arguments.contains("-demo-voice-real") }
+
+    private(set) var phase = DotField.Phase.idle
+    private(set) var heard = ""
+    private(set) var sound = Sound.silence
+    private var isCancelled = false
+
+    func listen() async throws -> String {
+        if ProcessInfo.processInfo.arguments.contains("-demo-voice-off") { throw VoiceProblem.notAllowed }
+        let words = "The only way to have a friend is to be one.".split(separator: " ")
+        phase = .listening
+        isCancelled = false
+        defer { (phase, heard, sound) = (.idle, "", .silence) }
+        var beat = 0
+        while phase == .listening {
+            heard = words.prefix(max(0, beat / 3 - 1)).joined(separator: " ")
+            sound = Sound(level: 0.55 + 0.4 * sin(Double(beat) * 1.7), bands: (0..<39).map { 0.5 + 0.5 * sin(Double($0 * 5 + beat * 3)) })
+            beat += 1
+            try await Task.sleep(for: .milliseconds(100))
+            if isCancelled { throw CancellationError() }
+        }
+        try await Task.sleep(for: .seconds(1.5))
+        if isCancelled { throw CancellationError() }
+        return words.joined(separator: " ")
+    }
+
+    func finish() {
+        guard phase == .listening else { return }
+        (phase, sound) = (.writing, .silence)
+    }
+
+    func cancel() { isCancelled = true }
+}
 #endif

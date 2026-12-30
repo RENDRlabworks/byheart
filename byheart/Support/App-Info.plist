@@ -12,6 +12,10 @@
 	<string>iCloud.$(BYHEART_ID)</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Byheart listens while you say a quote out loud, and only then.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Turns what you say into text. This happens on your iPhone when it supports your language, and otherwise at Apple.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>fetch</string>

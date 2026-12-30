@@ -1,7 +1,7 @@
 import ByheartCore
 import SwiftUI
 
-/// Tags as removable pills with a text box after them and matching existing tags underneath.
+/// Tags as removable labels with a text box after them and matching existing tags underneath.
 struct TagField: View {
     @Environment(\.byheartPalette) private var palette
     @Binding var tags: [String]
@@ -17,7 +17,7 @@ struct TagField: View {
             FlowLayout(spacing: 6) {
                 ForEach(tags, id: \.self) { name in
                     Button { tags.removeAll { $0 == name } } label: {
-                        TagPill(name, hex: color(of: name), isRemovable: true).padding(.vertical, 2).contentShape(Rectangle())
+                        TagLabel(name, hex: color(of: name), isRemovable: true).padding(.vertical, 2).contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Remove tag \(name)")
@@ -50,7 +50,7 @@ struct TagField: View {
                 FlowLayout(spacing: 6) {
                     ForEach(names, id: \.self) { name in
                         Button { commit(name) } label: {
-                            TagPill(name, hex: color(of: name)).padding(.vertical, 4).contentShape(Rectangle())
+                            TagLabel(name, hex: color(of: name)).padding(.vertical, 4).contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("Add tag \(name)")
@@ -60,12 +60,12 @@ struct TagField: View {
         } else {
             VStack(spacing: 0) {
                 ForEach(names, id: \.self) { name in
-                    suggestion(adding: name) { TagPill(name, hex: color(of: name), query: SearchQuery(typed)) }
+                    suggestion(adding: name) { TagLabel(name, hex: color(of: name), query: SearchQuery(typed)) }
                 }
                 if !isTaken(typed) {
                     suggestion(adding: typed) {
                         Text("Create tag").foregroundStyle(palette.textMuted)
-                        TagPill(TagName.clean(typed), hex: color(of: typed))
+                        TagLabel(TagName.clean(typed), hex: color(of: typed))
                     }
                 }
             }

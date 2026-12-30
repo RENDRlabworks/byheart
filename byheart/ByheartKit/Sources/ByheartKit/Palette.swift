@@ -88,6 +88,8 @@ public struct ThemePalette: Sendable {
     public var textMuted: Color { scheme == nil ? Primer.textMuted : text.opacity(0.72) }
     public var border: Color { scheme == nil ? Primer.border : text.opacity(0.19) }
     public var subtle: Color { scheme == nil ? Primer.canvasSubtle : surface }
+    /// Pictures on top of the primary colour.
+    public var art: Color { scheme == nil ? Primer.art : accent }
     public var header: Color { scheme == nil ? Primer.canvasSubtle : primary.opacity(0.09) }
     var control: Color { scheme == nil ? Primer.control : surface }
     var controlPressed: Color { scheme == nil ? Primer.controlPressed : primary.opacity(0.16) }

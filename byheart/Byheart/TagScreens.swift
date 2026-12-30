@@ -44,7 +44,7 @@ struct TagListScreen: View {
     private func row(_ tag: Tag, count: Int) -> some View {
         NavigationLink(value: Route.tag(tag.uuid)) {
             HStack(spacing: 8) {
-                TagPill(tag.name, hex: tag.colorHex)
+                TagLabel(tag.name, hex: tag.colorHex)
                 Spacer(minLength: 8)
                 Text(count, format: .number).font(.geist(13)).monospacedDigit().foregroundStyle(palette.textMuted)
                 Image(systemName: "chevron.right").font(.system(size: 12, weight: .medium)).foregroundStyle(palette.textMuted)
@@ -109,7 +109,7 @@ private struct TagEditor: View {
                 if let problem {
                     Notice(.danger, symbol: "exclamationmark.octagon") { Text(problem) }
                 }
-                TagPill(TagName.clean(name).isEmpty ? tag.name : TagName.clean(name), hex: hex)
+                TagLabel(TagName.clean(name).isEmpty ? tag.name : TagName.clean(name), hex: hex)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 24)
                     .primerBox(fill: palette.subtle)
@@ -291,7 +291,7 @@ private struct MergeSheet: View {
         let isPicked = target?.uuid == other.uuid
         return Button { target = other } label: {
             HStack {
-                TagPill(other.name, hex: other.colorHex)
+                TagLabel(other.name, hex: other.colorHex)
                 Spacer()
                 if isPicked { Image(systemName: "checkmark").foregroundStyle(palette.tint) }
             }

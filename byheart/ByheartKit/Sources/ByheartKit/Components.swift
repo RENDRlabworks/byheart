@@ -224,7 +224,7 @@ public extension SearchQuery {
 }
 
 /// A tag drawn like a GitHub issue label.
-public struct TagPill: View {
+public struct TagLabel: View {
     @Environment(\.byheartPalette) private var palette
     @Environment(\.colorScheme) private var scheme
     let name: String
@@ -241,7 +241,8 @@ public struct TagPill: View {
 
     public var body: some View {
         let style = LabelColors(RGB(hex: hex) ?? Self.fallback, dark: scheme == .dark)
-        HStack(spacing: 4) {
+        let shape = RoundedRectangle(cornerRadius: Primer.radius, style: .circular)
+        return HStack(spacing: 4) {
             Text(query.highlighted(name, palette: palette)).lineLimit(1)
             if isRemovable {
                 Image(systemName: "xmark").imageScale(.small).accessibilityHidden(true)
@@ -251,8 +252,8 @@ public struct TagPill: View {
         .foregroundStyle(Color(style.foreground))
         .padding(.horizontal, 8)
         .padding(.vertical, 3)
-        .background(Color(style.background).opacity(style.backgroundOpacity), in: Capsule())
-        .overlay { Capsule().strokeBorder(Color(style.border).opacity(style.borderOpacity), lineWidth: 1) }
+        .background(Color(style.background).opacity(style.backgroundOpacity), in: shape)
+        .overlay { shape.strokeBorder(Color(style.border).opacity(style.borderOpacity), lineWidth: 1) }
     }
 
     private static let fallback = RGB(hex: "cfd3d7")!

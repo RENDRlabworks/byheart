@@ -358,45 +358,15 @@ private struct FavoritesChip: View {
 
 private extension View {
     func chip(ink: Color, fill: Color, border: Color) -> some View {
-        font(.geist(13, .medium))
+        let shape = RoundedRectangle(cornerRadius: Primer.radius, style: .circular)
+        return font(.geist(13, .medium))
             .foregroundStyle(ink)
             .padding(.horizontal, 10)
             .padding(.vertical, 5)
-            .background(fill, in: Capsule())
-            .overlay { Capsule().strokeBorder(border, lineWidth: 1) }
+            .background(fill, in: shape)
+            .overlay { shape.strokeBorder(border, lineWidth: 1) }
             .frame(minHeight: 44)
             .contentShape(Rectangle())
-    }
-}
-
-private struct DailyCard: View {
-    @Environment(\.byheartPalette) private var palette
-    @Environment(\.dynamicTypeSize) private var typeSize
-    let entry: QuoteEntry
-
-    var body: some View {
-        NavigationLink(value: Route.quote(entry.uuid)) {
-            VStack(alignment: .leading, spacing: 0) {
-                Text("Quote of the day")
-                    .font(.geist(13, .semibold))
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 6)
-                    .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
-                    .background(palette.header)
-                Hairline()
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(entry.text).font(.geist(18, .medium)).lineSpacing(4).lineLimit(typeSize.isAccessibilitySize ? 3 : 6)
-                    if !entry.credit.isEmpty {
-                        Text(entry.credit).font(.geist(13)).foregroundStyle(palette.textMuted).lineLimit(2)
-                    }
-                }
-                .padding(16)
-            }
-            .multilineTextAlignment(.leading)
-        }
-        .buttonStyle(.row)
-        .primerBox()
-        .accessibilityIdentifier("daily-quote")
     }
 }
 
@@ -446,7 +416,7 @@ private struct QuoteRow: View {
                 }
                 if !entry.tags.isEmpty {
                     FlowLayout {
-                        ForEach(entry.tags) { TagPill($0.name, hex: $0.hex, query: query) }
+                        ForEach(entry.tags) { TagLabel($0.name, hex: $0.hex, query: query) }
                     }
                     .padding(.top, 2)
                 }

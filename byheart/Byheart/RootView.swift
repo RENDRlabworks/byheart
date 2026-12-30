@@ -22,6 +22,7 @@ struct RootView: View {
     @State private var path: [Route] = []
     @State private var browsing = Browsing()
     @State private var daily = DailyQuote()
+    @State private var voice = Self.makeVoice()
     @State private var toast: Toast?
     @State private var isAdding = false
     @State private var editing: Quote?
@@ -71,6 +72,15 @@ struct RootView: View {
             path = [.quote(id)]
             router.opened = nil
         }
+        // After the sheets, which take it from here.
+        .environment(\.voiceInput, voice)
+    }
+
+    private static func makeVoice() -> any VoiceInput {
+        #if DEBUG
+        if DemoLibrary.isRequested, !DemoVoice.isReal { return DemoVoice() }
+        #endif
+        return VoiceListener()
     }
 
     @ViewBuilder
