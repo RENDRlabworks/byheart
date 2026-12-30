@@ -1,3 +1,4 @@
+import ByheartCore
 import ByheartKit
 import SwiftUI
 import XCTest
@@ -36,5 +37,28 @@ final class ThemeTests: XCTestCase {
         XCTAssertEqual(ByheartTheme.fern.palette.onAccent, .black)
         XCTAssertEqual(ByheartTheme.saffron.palette.onAccent, .white)
         XCTAssertEqual(ByheartTheme.saffron.palette.tint, ByheartTheme.saffron.palette.accent)
+    }
+
+    /// Words on top of the strongest square that can drift behind them.
+    func testTheQuoteOfTheDayCanBeRead() {
+        for theme in ByheartTheme.allCases {
+            for scheme in [ColorScheme.light, .dark] {
+                var environment = EnvironmentValues()
+                environment.colorScheme = scheme
+                func layer(_ color: Color, opacity: Double = 1, over below: [Double] = [0, 0, 0]) -> [Double] {
+                    let color = color.resolve(in: environment), amount = Double(color.opacity) * opacity
+                    return zip([color.red, color.green, color.blue], below).map { Double($0) * amount + $1 * (1 - amount) }
+                }
+                func luminance(_ color: [Double]) -> Double {
+                    let linear = color.map { $0 <= 0.04045 ? $0 / 12.92 : pow(($0 + 0.055) / 1.055, 2.4) }
+                    return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+                }
+                let palette = theme.palette
+                let card = layer(palette.header, over: layer(palette.surface))
+                let square = layer(palette.primary, opacity: Halftone.behindWords + Halftone.strongest / 12, over: card)
+                let lights = [luminance(square), luminance(layer(palette.text, over: square))].sorted()
+                XCTAssertGreaterThan((lights[1] + 0.05) / (lights[0] + 0.05), 4.5, "\(theme.rawValue), \(scheme)")
+            }
+        }
     }
 }

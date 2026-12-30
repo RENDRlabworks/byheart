@@ -291,10 +291,9 @@ private struct DotFieldView: View {
         box.field.dots(at: time) { column, row, opacity in
             let shade = min(shades.count, Int((opacity * Double(shades.count)).rounded(.up))) - 1
             guard shade >= 0 else { return }
-            shades[shade].addRect(CGRect(
-                x: left + Double(column) * DotField.pitch, y: size.height - DotField.dot - Double(row) * DotField.pitch,
-                width: DotField.dot, height: DotField.dot
-            ))
+            shades[shade].addDot(
+                x: left + Double(column) * DotField.pitch, y: size.height - DotField.dot - Double(row) * DotField.pitch
+            )
         }
         let glow = Gradient(colors: [palette.primary.opacity(0.14 * box.field.energy), palette.primary.opacity(0)])
         // Stretched sideways, so it has faded out before it reaches the top.

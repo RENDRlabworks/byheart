@@ -5,9 +5,10 @@ import Foundation
 public struct DotField: Sendable {
     public enum Phase: Sendable { case idle, listening, writing }
 
-    /// Dots are 3 points wide and 5 apart.
+    /// Dots are small squares, 3 points wide and 5 apart.
     public static let pitch = 5.0
     public static let dot = 3.0
+    public static let corner = 0.8
 
     private static let rippleTime = 1.1
     /// The dots get dimmer away from the middle, in steps.

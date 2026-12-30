@@ -104,27 +104,44 @@ final class VoiceTests: XCTestCase {
 
     // MARK: Halftone
 
-    func testTheCloudStaysClearOfTheWords() {
-        for id in (0..<50).map({ _ in UUID() }) {
+    private struct Square {
+        let x, y, strength: Double
+    }
+
+    private func squares(seed: Double, time: Double, wordsEnd: Double = 158) -> [Square] {
+        var squares: [Square] = []
+        Halftone.squares(width: 370, height: 246, time: time, seed: seed, wordsEnd: wordsEnd) { squares.append(Square(x: $0, y: $1, strength: $2)) }
+        return squares
+    }
+
+    func testTheCloudIsFaintBehindTheWords() {
+        for id in (0..<20).map({ _ in UUID() }) {
             let seed = Halftone.seed(for: id)
             XCTAssertEqual(seed, Halftone.seed(for: id))
-            var shown = 0
-            for x in stride(from: 3.0, to: 370, by: Halftone.step) {
-                for y in stride(from: 3.0, to: 108, by: Halftone.step) {
-                    guard let radius = Halftone.radius(x: x, y: y, width: 370, height: 108, time: 12, seed: seed) else { continue }
-                    shown += 1
-                    XCTAssertGreaterThan(x, 370 * 0.26)
-                    XCTAssertLessThanOrEqual(radius, Halftone.step * 0.6)
-                    if y < 10 { XCTAssertLessThan(radius, 1) }
+            var tops = 0, bottoms = 0, strongest = 0.0
+            for time in stride(from: 0.0, to: 120, by: 6) {
+                let squares = squares(seed: seed, time: time)
+                XCTAssertGreaterThan(squares.count, 250, "Too little to see")
+                for square in squares {
+                    XCTAssertTrue(square.x >= 0 && square.x + DotField.dot <= 370 && square.y >= 0 && square.y + DotField.dot < 246)
+                    XCTAssertLessThanOrEqual(square.strength, Halftone.strongest)
+                    // The quote stops 104 points above the bottom, and the author is in the corner on the left.
+                    if square.y < 142 || square.x < 140 { XCTAssertLessThan(square.strength, Halftone.behindWords + 0.02) }
+                    if square.y < 60 { tops += 1 }
+                    if square.y > 186 { bottoms += 1 }
+                    strongest = max(strongest, square.strength)
                 }
             }
-            XCTAssertGreaterThan(shown, 150, "Too little to see")
+            XCTAssertGreaterThan(tops, 1000, "The cloud never gets to the top")
+            XCTAssertGreaterThan(bottoms, 1000)
+            XCTAssertGreaterThan(strongest, 0.5)
+        }
+    }
 
-            let credit = CGRect(x: 16, y: 56, width: 150, height: 36)
-            for x in stride(from: credit.minX - 6, through: credit.maxX + 6, by: 3) {
-                for y in stride(from: credit.minY, through: credit.maxY, by: 3) {
-                    XCTAssertNil(Halftone.radius(x: x, y: y, width: 370, height: 108, time: 12, seed: seed, words: credit))
-                }
+    func testTheCloudIsFaintBehindALongAuthorToo() {
+        for time in stride(from: 0.0, to: 120, by: 6) {
+            for square in squares(seed: 345, time: time, wordsEnd: 298) where square.x < 298 {
+                XCTAssertLessThan(square.strength, Halftone.behindWords + 0.02)
             }
         }
     }

@@ -31,9 +31,6 @@ public enum Primer {
     /// Behind matched words in search results.
     public static let highlight = adaptive(0xFFF1A3, 0xBB8009, opacity: (1, 0.45))
 
-    /// Drawn on top of `accentFill`.
-    public static let art = adaptive(0x6CB6FF, 0x86C5FF)
-
     public static let radius: CGFloat = 6
 
     private static func adaptive(_ light: UInt32, _ dark: UInt32, opacity: (light: CGFloat, dark: CGFloat) = (1, 1)) -> Color {

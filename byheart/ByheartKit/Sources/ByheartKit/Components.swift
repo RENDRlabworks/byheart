@@ -18,6 +18,16 @@ public extension View {
     }
 }
 
+public extension Path {
+    /// One of the small squares that the voice bar and the quote of the day are drawn in.
+    mutating func addDot(x: Double, y: Double) {
+        addRoundedRect(
+            in: CGRect(x: x, y: y, width: DotField.dot, height: DotField.dot),
+            cornerSize: CGSize(width: DotField.corner, height: DotField.corner)
+        )
+    }
+}
+
 private struct ScreenStyle: ViewModifier {
     @Environment(\.byheartPalette) private var palette
 

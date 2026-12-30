@@ -1,27 +1,37 @@
 import Foundation
-#if canImport(CoreGraphics)
-import CoreGraphics
-#endif
 
-/// A slowly drifting cloud printed in dots, for the quote of the day. It gathers at the bottom right
-/// and thins out towards the top and the left, where the words are.
+/// A slowly drifting cloud drawn in the same small squares as the voice bar, for the quote of the day.
+/// It covers the whole card. It stays faint behind the words and gathers strength at the bottom right,
+/// where there are none.
 public enum Halftone {
-    public static let step = 6.0
-    private static let largest = 0.6
+    /// How strong a square can get, behind the words and away from them.
+    public static let behindWords = 0.32
+    public static let strongest = 0.58
 
-    /// The radius of the dot at a point, or nil where nothing shows. `seed` picks the shape of the cloud,
-    /// and dots keep their distance from `words`.
-    public static func radius(x: Double, y: Double, width: Double, height: Double, time: Double, seed: Double, words: CGRect? = nil) -> Double? {
-        let distance = words.map { words in
-            let across = max(words.minX - x, x - words.maxX, 0), down = max(words.minY - y, y - words.maxY, 0)
-            return (across * across + down * down).squareRoot()
-        } ?? .infinity
-        let edge = ease((x / width - 0.26) / 0.5) * ease(y / height / 0.62) * ease((distance - 6) / 32)
-        guard edge > 0 else { return nil }
-        let u = x / 88 + seed, v = y / 88 + seed
-        let cloud = 0.72 * smooth(u + time * 0.1, v + time * 0.05) + 0.28 * smooth(u * 2.1 - time * 0.07 + 9, v * 2.1 + time * 0.11 + 4)
-        let radius = step * largest * (ease((cloud - 0.2) / 0.55) * edge).squareRoot()
-        return radius < 0.45 ? nil : radius
+    /// Calls `put` with the top left corner of every square that shows, and how strong it is from 0 to 1.
+    /// `seed` picks the shape of the cloud. `wordsEnd` is where the author and source stop.
+    public static func squares(
+        width: Double, height: Double, time: Double, seed: Double, wordsEnd: Double = 0, _ put: (Double, Double, Double) -> Void
+    ) {
+        let columns = DotField.count(in: width), rows = DotField.count(in: height)
+        let left = (width - (Double(columns) * DotField.pitch - DotField.pitch + DotField.dot)) / 2
+        let open = max(width * 0.38, wordsEnd - 18)
+        for column in 0..<columns {
+            let x = left + Double(column) * DotField.pitch
+            for row in 0..<rows {
+                // From the bottom up, so the last row always sits the same way on the edge.
+                let up = Double(row) * DotField.pitch + DotField.dot + 1, y = height - up
+                guard y >= 0 else { break }
+                let u = x / 92 + seed, v = y / 92 + seed
+                let cloud = 0.72 * smooth(u + time * 0.1, v + time * 0.05) + 0.28 * smooth(u * 2.1 - time * 0.07 + 9, v * 2.1 + time * 0.11 + 4)
+                // Every square lets go at its own moment, so the edge crumbles like the crest of the voice bar.
+                let own = (DotField.noise(Double(column), Double(row) + 50) - 0.5) * 0.18
+                let strength = ease((cloud - 0.36 - own) / 0.36)
+                guard strength >= 0.04 else { continue }
+                let room = ease((x - open) / (width * 0.45)) * ease((112 - up) / 80)
+                put(x, y, strength * (behindWords + (strongest - behindWords) * room))
+            }
+        }
     }
 
     /// A different cloud for each quote, the same one every time.
