@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 /// A slowly drifting cloud printed in dots, for the quote of the day. It gathers at the bottom right
 /// and thins out towards the top and the left, where the words are.
@@ -8,9 +11,11 @@ public enum Halftone {
 
     /// The radius of the dot at a point, or nil where nothing shows. `seed` picks the shape of the cloud,
     /// and dots keep their distance from `words`.
-    public static func radius(x: Double, y: Double, width: Double, height: Double, time: Double, seed: Double, words: CGRect = .null) -> Double? {
-        let across = max(words.minX - x, x - words.maxX, 0), down = max(words.minY - y, y - words.maxY, 0)
-        let distance = (across * across + down * down).squareRoot()
+    public static func radius(x: Double, y: Double, width: Double, height: Double, time: Double, seed: Double, words: CGRect? = nil) -> Double? {
+        let distance = words.map { words in
+            let across = max(words.minX - x, x - words.maxX, 0), down = max(words.minY - y, y - words.maxY, 0)
+            return (across * across + down * down).squareRoot()
+        } ?? .infinity
         let edge = ease((x / width - 0.26) / 0.5) * ease(y / height / 0.62) * ease((distance - 6) / 32)
         guard edge > 0 else { return nil }
         let u = x / 88 + seed, v = y / 88 + seed
