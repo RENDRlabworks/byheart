@@ -7,13 +7,14 @@ struct DailyCard: View {
     @Environment(\.byheartPalette) private var palette
     @Environment(\.dynamicTypeSize) private var typeSize
     let entry: QuoteEntry
+    let act: (QuoteAction) -> Void
     @State private var creditSize = CGSize.zero
 
     var body: some View {
         NavigationLink(value: Route.quote(entry.uuid)) {
             VStack(alignment: .leading, spacing: 0) {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("Quote of the day").font(.geist(13, .semibold))
+                    Text("Quote of the day").font(.geist(13, .semibold)).padding(.trailing, 32)
                     Text(entry.text)
                         .font(.geist(entry.text.count > 140 ? 18 : 22, .medium))
                         .lineSpacing(4)
@@ -38,9 +39,30 @@ struct DailyCard: View {
             .background(palette.primary)
             .clipShape(RoundedRectangle(cornerRadius: Primer.radius, style: .circular))
             .contentShape(Rectangle())
+            .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: Primer.radius, style: .circular))
         }
         .buttonStyle(CardButtonStyle())
         .accessibilityIdentifier("daily-quote")
+        .contextMenu { QuoteMenu(entry: entry, act: act) }
+        // On top of the link and not inside it, so it can be tapped by itself.
+        .overlay(alignment: .topTrailing) { star }
+    }
+
+    private var star: some View {
+        Button { act(.favorite) } label: {
+            Label(entry.isFavorite ? "Remove favorite" : "Favorite", systemImage: entry.isFavorite ? "star.fill" : "star")
+                .labelStyle(.iconOnly)
+                .font(.system(size: 18, weight: .medium))
+                .contentTransition(.symbolEffect(.replace))
+                .foregroundStyle(palette.onPrimary)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(CardButtonStyle())
+        .sensoryFeedback(.selection, trigger: entry.isFavorite)
+        .padding(.top, 2)
+        .padding(.trailing, 4)
+        .accessibilityIdentifier("daily-favorite")
     }
 }
 

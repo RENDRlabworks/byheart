@@ -196,6 +196,27 @@ final class ByheartUITests: XCTestCase {
         let card = app.buttons["daily-quote"]
         XCTAssertTrue(card.waitForExistence(timeout: 10))
         XCTAssertTrue(card.label.contains("Have nothing in your houses"))
+
+        // It starts as one of two favorites.
+        let star = app.buttons["daily-favorite"]
+        for (label, snapshot) in [("Remove favorite", "daily-star-on"), ("Favorite", "daily-star-off")] {
+            let isLabeled = expectation(for: NSPredicate(format: "label == %@", label), evaluatedWith: star)
+            wait(for: [isLabeled], timeout: 5)
+            sleep(1)
+            snap(snapshot)
+            star.tap()
+        }
+        app.buttons["chip-favorites"].tap()
+        waitForCount("2 of 8 quotes")
+        app.buttons["Clear"].tap()
+        waitForCount("8 quotes")
+        card.press(forDuration: 1.2)
+        XCTAssertTrue(app.buttons["Edit"].waitForExistence(timeout: 5))
+        sleep(1)
+        snap("daily-menu")
+        app.buttons["Copy"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Edit"].waitForNonExistence(timeout: 5))
+
         card.tap()
         XCTAssertTrue(app.buttons["Copy"].waitForExistence(timeout: 5))
         app.buttons["Back"].firstMatch.tap()

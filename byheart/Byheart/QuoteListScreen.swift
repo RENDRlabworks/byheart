@@ -168,7 +168,7 @@ private struct QuoteBrowser: View {
             if !isFiltered {
                 backup
                 if entries.count >= Self.enoughForDaily, let quote = entries.first(where: { $0.uuid == today }) {
-                    DailyCard(entry: quote).transition(fadeIn)
+                    DailyCard(entry: quote) { act($0, quote.uuid) }.transition(fadeIn)
                 }
             }
             VStack(spacing: 0) {
@@ -430,16 +430,7 @@ private struct QuoteRow: View {
         .accessibilityIdentifier("quote-row")
         // Filled, so the row keeps its colour when it lifts off the page.
         .background(palette.surface)
-        .contextMenu {
-            Button { act(.copy) } label: { Label("Copy", systemImage: "doc.on.doc") }
-            ShareLink(item: entry.shareText) { Label("Share", systemImage: "square.and.arrow.up") }
-            Button { act(.favorite) } label: {
-                Label(entry.isFavorite ? "Remove favorite" : "Favorite", systemImage: entry.isFavorite ? "star.slash" : "star")
-            }
-            Button { act(.edit) } label: { Label("Edit", systemImage: "pencil") }
-            Divider()
-            Button(role: .destructive) { act(.delete) } label: { Label("Delete", systemImage: "trash") }
-        }
+        .contextMenu { QuoteMenu(entry: entry, act: act) }
         .overlay(alignment: .top) { Hairline() }
     }
 
@@ -456,5 +447,22 @@ extension QuoteOrder {
         case .oldest: "Oldest"
         case .author: "Author"
         }
+    }
+}
+
+/// What pressing and holding a quote offers.
+struct QuoteMenu: View {
+    let entry: QuoteEntry
+    let act: (QuoteAction) -> Void
+
+    var body: some View {
+        Button { act(.copy) } label: { Label("Copy", systemImage: "doc.on.doc") }
+        ShareLink(item: entry.shareText) { Label("Share", systemImage: "square.and.arrow.up") }
+        Button { act(.favorite) } label: {
+            Label(entry.isFavorite ? "Remove favorite" : "Favorite", systemImage: entry.isFavorite ? "star.slash" : "star")
+        }
+        Button { act(.edit) } label: { Label("Edit", systemImage: "pencil") }
+        Divider()
+        Button(role: .destructive) { act(.delete) } label: { Label("Delete", systemImage: "trash") }
     }
 }
