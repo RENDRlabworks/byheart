@@ -7,15 +7,19 @@ import XCTest
 final class WidgetWordsTests: XCTestCase {
     /// The room for words on the smallest iPhone, on one in the middle and on the largest.
     private let phones: [[WidgetShape: CGSize]] = [
-        [.small: CGSize(width: 148, height: 148), .medium: CGSize(width: 321, height: 148), .large: CGSize(width: 321, height: 324), .underClock: CGSize(width: 153, height: 68)],
-        [.small: CGSize(width: 158, height: 158), .medium: CGSize(width: 338, height: 158), .large: CGSize(width: 338, height: 354), .underClock: CGSize(width: 160, height: 72)],
-        [.small: CGSize(width: 170, height: 170), .medium: CGSize(width: 364, height: 170), .large: CGSize(width: 364, height: 382), .underClock: CGSize(width: 172, height: 76)],
-    ].map { sizes in
-        Dictionary(uniqueKeysWithValues: sizes.map { shape, size in
-            let margin: CGFloat = shape == .underClock ? 0 : 16
-            let below = shape == .large ? size.height * WidgetShape.clear : margin
-            return (shape, CGSize(width: size.width - 2 * margin, height: size.height - margin - below))
-        })
+        rooms(small: 148, wide: 321, high: 324, underClock: CGSize(width: 153, height: 68)),
+        rooms(small: 158, wide: 338, high: 354, underClock: CGSize(width: 160, height: 72)),
+        rooms(small: 170, wide: 364, high: 382, underClock: CGSize(width: 172, height: 76)),
+    ]
+
+    private static func rooms(small: CGFloat, wide: CGFloat, high: CGFloat, underClock: CGSize) -> [WidgetShape: CGSize] {
+        let margin: CGFloat = 16
+        return [
+            .small: CGSize(width: small - 2 * margin, height: small - 2 * margin),
+            .medium: CGSize(width: wide - 2 * margin, height: small - 2 * margin),
+            .large: CGSize(width: wide - 2 * margin, height: high - margin - high * WidgetShape.clear),
+            .underClock: underClock,
+        ]
     }
 
     private func words(_ text: String, _ shape: WidgetShape, author: String = "Seneca", phone: Int = 1) -> WidgetWords {
