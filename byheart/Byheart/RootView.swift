@@ -132,8 +132,7 @@ struct RootView: View {
             daily.showAnother(context)
             daily.schedule(context)
         case .copy:
-            UIPasteboard.general.string = new.draft.shareText
-            toast = Toast("Copied")
+            Clipboard.system.copy(new.draft.shareText) { toast = Toast("Copied") }
         case .share: sharing = SharedQuote(new)
         case .topics: path.append(.topics)
         }
@@ -144,8 +143,7 @@ struct RootView: View {
         switch action {
         case .edit: editing = quote
         case .copy:
-            UIPasteboard.general.string = quote.draft.shareText
-            toast = Toast("Copied")
+            Clipboard.system.copy(quote.draft.shareText) { toast = Toast("Copied") }
         case .share: sharing = SharedQuote(quote)
         case .favorite:
             try? library.setFavorite(!quote.isFavorite, for: quote)

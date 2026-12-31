@@ -47,7 +47,7 @@ struct ToastBar: View {
         .task(id: toast?.id) {
             guard let toast else { return }
             AccessibilityNotification.Announcement(toast.message).post()
-            try? await Task.sleep(for: Self.stay)
+            try? await Task.sleep(for: .message(.seconds(5)))
             if !Task.isCancelled { self.toast = nil }
         }
     }
@@ -55,12 +55,15 @@ struct ToastBar: View {
     private var slide: AnyTransition {
         reduceMotion ? AnyTransition.opacity : AnyTransition.move(edge: .bottom).combined(with: .opacity)
     }
+}
 
-    private static var stay: Duration {
+extension Duration {
+    /// How long a short message stays.
+    static func message(_ length: Duration) -> Duration {
         #if DEBUG
-        // The test runner can need several seconds just to find the button.
+        // The test runner can need several seconds just to find it.
         if DemoLibrary.isRequested { return .seconds(30) }
         #endif
-        return .seconds(5)
+        return length
     }
 }

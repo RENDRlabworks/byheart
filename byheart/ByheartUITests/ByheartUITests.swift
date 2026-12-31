@@ -455,9 +455,12 @@ final class ByheartUITests: XCTestCase {
         snap("share-long")
     }
 
+    /// Looks again right away. On a slow Mac, a predicate expectation let nine seconds pass between two looks.
     private func waitForWords(_ text: String) {
-        let hasWords = expectation(for: NSPredicate(format: "label CONTAINS %@", text), evaluatedWith: field("heard"))
-        wait(for: [hasWords], timeout: 10)
+        let end = Date.now.addingTimeInterval(15)
+        var words = ""
+        repeat { words = field("heard").exists ? field("heard").label : "" } while !words.contains(text) && Date.now < end
+        XCTAssertTrue(words.contains(text), "Heard only: \(words)")
     }
 
     func testSayingAQuote() {
@@ -563,13 +566,10 @@ final class ByheartUITests: XCTestCase {
         type(" Updated.", into: note)
         app.buttons["save"].tap()
         XCTAssertTrue(app.staticTexts["Read this one every January. Updated."].waitForExistence(timeout: 5), "The cursor was not at the end")
+        XCTAssertTrue(app.buttons["save"].waitForNonExistence(timeout: 10), "The form did not close")
         app.buttons["Copy"].tap()
-        // It shows for a moment only, and waitForExistence does not look before a second has passed.
         // The simulator's clipboard can take several seconds to answer the first time.
-        let end = Date.now.addingTimeInterval(15)
-        var wasCopied = false
-        repeat { wasCopied = app.buttons["Copied"].exists } while !wasCopied && Date.now < end
-        XCTAssertTrue(wasCopied)
+        XCTAssertTrue(app.buttons["Copied"].waitForExistence(timeout: 15))
         app.buttons["Delete"].tap()
         XCTAssertTrue(app.buttons["confirm"].waitForExistence(timeout: 5))
         snap("confirm")

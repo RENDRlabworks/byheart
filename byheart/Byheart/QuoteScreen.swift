@@ -2,7 +2,6 @@ import ByheartCore
 import ByheartKit
 import SwiftData
 import SwiftUI
-import UIKit
 
 struct QuoteScreen: View {
     @Environment(\.byheartPalette) private var palette
@@ -101,9 +100,10 @@ struct QuoteScreen: View {
     @ViewBuilder
     private func sendButtons(_ quote: SharedQuote) -> some View {
         Button {
-            UIPasteboard.general.string = quote.draft.shareText
-            copies += 1
-            AccessibilityNotification.Announcement("Copied").post()
+            Clipboard.system.copy(quote.draft.shareText) {
+                copies += 1
+                AccessibilityNotification.Announcement("Copied").post()
+            }
         } label: {
             Label(justCopied ? "Copied" : "Copy", systemImage: justCopied ? "checkmark" : "doc.on.doc")
         }
@@ -111,7 +111,7 @@ struct QuoteScreen: View {
         .task(id: copies) {
             guard copies > 0 else { return }
             justCopied = true
-            try? await Task.sleep(for: .seconds(2.5))
+            try? await Task.sleep(for: .message(.seconds(2.5)))
             if !Task.isCancelled { justCopied = false }
         }
         Button { share(quote) } label: { Label("Share", systemImage: "square.and.arrow.up") }
