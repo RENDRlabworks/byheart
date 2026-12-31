@@ -79,7 +79,8 @@ final class ShareTests: XCTestCase {
             XCTAssertEqual(safari.descendants(matching: .any).matching(identifier: "source-input").firstMatch.value as? String, source)
         }
         safari.buttons["save"].firstMatch.tap()
-        XCTAssertTrue(quote.waitForNonExistence(timeout: 5), "One tap did not save")
+        // iOS once took nine seconds to close the form after it had saved.
+        XCTAssertTrue(quote.waitForNonExistence(timeout: 20), "One tap did not save")
 
         app.activate()
         let row = app.buttons.matching(NSPredicate(format: "identifier == 'quote-row' AND label CONTAINS %@", words)).firstMatch
