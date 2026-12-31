@@ -56,7 +56,7 @@ struct ShareScreen: View {
         .onChange(of: scheme, initial: true) { _, scheme in
             var drawn: [PictureShape: QuotePicture] = [:]
             for shape in PictureShape.allCases {
-                drawn[shape] = QuotePicture(quote.draft, id: quote.id, shape: shape, palette: palette, scheme: scheme)
+                drawn[shape] = QuotePicture(quote.draft, shape: shape, palette: palette, scheme: scheme)
             }
             // Starts with the one that shows all of the quote.
             if pictures.isEmpty, drawn[.square]?.isCut == true, drawn[.tall]?.isCut == false { shape = .tall }
@@ -77,7 +77,7 @@ struct ShareScreen: View {
             .accessibilityLabel("Picture. \(quote.draft.shareText)")
             .accessibilityAddTraits(.isImage)
             .accessibilityIdentifier("share-picture")
-            // Never larger than the picture itself, so its squares stay sharp.
+            // Never larger than the picture itself, so its dots stay sharp.
             .frame(maxWidth: picture.image.size.width, maxHeight: picture.image.size.height)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

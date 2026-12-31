@@ -39,6 +39,21 @@ final class ThemeArtTests: XCTestCase {
         }
     }
 
+    /// Under a short quote, under a long one, and in a square.
+    func testPicturesHaveTheSameSheetInMoreDots() {
+        let pitch = 4.4
+        for (name, art) in all {
+            for height in [147.0, 56, 124] {
+                let dots = art.dots(width: 360, height: height, pitch: pitch), count = Double(dots.count)
+                let solid = Double(dots.count { $0.radius > pitch * 0.66 }) / count, second = Double(dots.count { $0.isAccent }) / count
+                XCTAssertGreaterThan(count, 700 * height / 147, name)
+                XCTAssertTrue((0.08...0.6).contains(solid), "\(name) is solid for \(solid) at \(height)")
+                XCTAssertTrue((0.08...0.45).contains(second), "\(name) has \(second) at \(height)")
+                XCTAssertTrue(dots.allSatisfy { $0.y >= 0 && $0.y <= height && $0.radius < pitch * 0.77 }, name)
+            }
+        }
+    }
+
     func testNothingTouchesTheTitle() {
         for (name, art) in all {
             for width in widths {

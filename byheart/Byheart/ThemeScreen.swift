@@ -1,4 +1,3 @@
-import ByheartCore
 import ByheartKit
 import SwiftUI
 
@@ -81,7 +80,7 @@ private struct ThemeCard: View {
             .foregroundStyle(colors.text)
             .padding(.horizontal, 13)
             .padding(.top, 12)
-            if let art = theme.art { ThemeSheet(art: art, colors: colors).frame(height: 80) }
+            ThemeSheet(colors: colors).frame(height: 80)
         }
         .background(colors.canvas)
         .clipShape(shape)
@@ -93,38 +92,18 @@ private struct ThemeCard: View {
 }
 
 private struct ThemeSheet: View {
-    let art: ThemeArt
     let colors: ThemePalette
 
     var body: some View {
         Canvas { context, size in
             var primary = Path(), accent = Path()
-            for dot in art.dots(width: size.width, height: size.height) {
+            for dot in colors.art.dots(width: size.width, height: size.height) {
                 let circle = CGRect(x: dot.x - dot.radius, y: dot.y - dot.radius, width: 2 * dot.radius, height: 2 * dot.radius)
                 if dot.isAccent { accent.addEllipse(in: circle) } else { primary.addEllipse(in: circle) }
             }
             context.fill(primary, with: .color(colors.primary))
-            context.fill(accent, with: .color(colors.accent))
+            context.fill(accent, with: .color(colors.ribbon))
         }
         .accessibilityHidden(true)
-    }
-}
-
-extension ByheartTheme {
-    /// System follows the iPhone and has no card of its own.
-    var art: ThemeArt? {
-        switch self {
-        case .system: nil
-        case .ember: .ember
-        case .tide: .tide
-        case .moss: .moss
-        case .clay: .clay
-        case .dusk: .dusk
-        case .fern: .fern
-        case .cherry: .cherry
-        case .saffron: .saffron
-        case .abyss: .abyss
-        case .bloom: .bloom
-        }
     }
 }

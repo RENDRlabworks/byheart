@@ -17,7 +17,7 @@ The gear in the library toolbar opens Settings: theme, quote of the day, export 
 - **Voice:** tap the button in the quote box and say the quote. The dots follow your voice. Speech becomes text on the iPhone when iOS supports that for your language, and otherwise on Apple's servers. No recording is kept. The share sheet has no voice button, because iOS gives extensions no microphone.
 - **Recently Deleted** keeps a deleted quote for 30 days. Exports leave these out, and importing a file puts back any that are in it.
 - **Backup reminder:** builds without iCloud suggest an export once there are five quotes, and again after 30 days if anything new was added.
-- **Share** turns a quote into a picture in the colours of your theme, square for messages and posts or tall for stories, or sends it as text. The size of the words follows the length of the quote.
+- **Share** turns a quote into a picture in the colours of your theme and with its ribbon, square for messages and posts or tall for stories, or sends it as text. The size of the words follows the length of the quote, and its last line is in italics.
 - Press and hold a quote to copy, share, favorite, edit or delete it from the list.
 
 ## Run locally with Xcode 26 or later

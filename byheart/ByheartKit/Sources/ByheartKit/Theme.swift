@@ -31,6 +31,9 @@ public enum Primer {
     /// Behind matched words in search results.
     public static let highlight = adaptive(0xFFF1A3, 0xBB8009, opacity: (1, 0.45))
 
+    /// The second colour of the ribbon in pictures.
+    static let ribbon = adaptive(0x80CCFF, 0xA5D6FF)
+
     public static let radius: CGFloat = 6
 
     private static func adaptive(_ light: UInt32, _ dark: UInt32, opacity: (light: CGFloat, dark: CGFloat) = (1, 1)) -> Color {
@@ -54,16 +57,27 @@ public enum Geist: String, CaseIterable, Sendable {
 
     /// Fonts ship inside the package, so both the app and the extension register them at launch.
     public static func register() { _ = registered }
+    private static let registered: Void = registerFonts(allCases.map(\.rawValue))
+}
 
-    private static let registered: Void = {
-        for face in allCases {
-            guard let url = Bundle.module.url(forResource: face.rawValue, withExtension: "ttf") else {
-                assertionFailure("Missing font \(face.rawValue)")
-                continue
-            }
-            CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
+/// The words of a quote in a picture. One setting of the variable font, with its plain letters instead of the curly ones.
+enum Fraunces: String, CaseIterable {
+    case regular = "Fraunces-Quote"
+    case italic = "Fraunces-QuoteItalic"
+
+    /// Only pictures need these, so nothing loads them before the first one.
+    static func register() { _ = registered }
+    private static let registered: Void = registerFonts(allCases.map(\.rawValue))
+}
+
+private func registerFonts(_ names: [String]) {
+    for name in names {
+        guard let url = Bundle.module.url(forResource: name, withExtension: "ttf") else {
+            assertionFailure("Missing font \(name)")
+            continue
         }
-    }()
+        CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
+    }
 }
 
 public extension Font {

@@ -1,6 +1,6 @@
 import Foundation
 
-/// The dots on a theme's card: a soft sheet folded over itself, with a few stars around it.
+/// The dots on a theme's card and on pictures of quotes: a soft sheet folded over itself, with a few stars around it.
 /// Dots grow where the sheet turns back and lies double, and shrink where it runs flat. It draws nothing itself.
 public struct ThemeArt: Sendable {
     public struct Dot: Equatable, Sendable {
@@ -9,8 +9,6 @@ public struct ThemeArt: Sendable {
     }
 
     public static let pitch = 3.4
-    /// Dots this large close the gaps between them.
-    private static let solid = pitch * 0.76
     /// How many threads the sheet is woven from.
     private static let threads = 160
 
@@ -38,19 +36,24 @@ public struct ThemeArt: Sendable {
         }
     }
 
-    /// In the order to draw them.
-    public func dots(width: Double, height: Double) -> [Dot] {
-        let pitch = Self.pitch, columns = Int(width / pitch) + 1, rows = Int(height / pitch) + 1
-        guard width > 0, height > 0, columns > 4, rows > 4 else { return [] }
+    /// In the order to draw them, `pitch` apart.
+    public func dots(width: Double, height: Double, pitch: Double = pitch) -> [Dot] {
+        guard width > 0, height > 0 else { return [] }
+        let columns = Int(width / pitch) + 1, rows = Int(height / pitch) + 1
+        guard columns > 4, rows > 4 else { return [] }
+        // The same threads spread over more rows need more ink. This is 1 on a theme's card.
+        let ink = height / pitch * Self.pitch / 80
+        /// Dots this large close the gaps between them.
+        func radius(_ tone: Double) -> Double { pitch * 0.76 * min(1, pow(tone * ink, 0.95)) }
         let left = (width - Double(columns - 1) * pitch) / 2
         var under: [Dot] = [], over: [Dot] = []
         var isTaken = Array(repeating: false, count: columns * rows)
         for column in 0..<columns {
             let x = left + Double(column) * pitch
-            let tones = tones(at: x / width, height: height, rows: rows)
+            let tones = tones(at: x / width, height: height / pitch, rows: rows)
             for row in 0..<rows {
                 let y = Double(row) * pitch
-                let first = Self.radius(tones.first[row] * 8.2), second = Self.radius(tones.second[row] * 11.5)
+                let first = radius(tones.first[row] * 8.2), second = radius(tones.second[row] * 11.5)
                 // One dot in each place, as in print. Only on solid colour do the small ones of the second colour lie on top.
                 let isSolid = first > pitch * 0.66, hasSecond = second > 0.3 && (isSolid || second > first * 0.6)
                 if first > 0.3, !hasSecond || isSolid && second < pitch * 0.62 {
@@ -60,19 +63,17 @@ public struct ThemeArt: Sendable {
                 isTaken[column * rows + row] = first > 0.3 || hasSecond
             }
         }
-        return under + over + stars(columns: columns, rows: rows, left: left, isTaken: isTaken)
+        return under + over + stars(columns: columns, rows: rows, left: left, pitch: pitch, isTaken: isTaken)
     }
 
-    private static func radius(_ tone: Double) -> Double { solid * min(1, pow(tone, 0.95)) }
-
-    /// How much of the sheet lies over each row at one place across the card.
+    /// How much of the sheet lies over each row at one place across the card. The height counts in rows.
     private func tones(at across: Double, height: Double, rows: Int) -> (first: [Double], second: [Double]) {
         var first = Array(repeating: 0.0, count: rows), second = first
         let middle = Self.smooth(middle, at: across), opening = Self.smooth(opening, at: across)
         for thread in 0..<Self.threads {
             let place = (Double(thread) + 0.5) / Double(Self.threads)
             let fold = waves.reduce(0) { $0 + $1.size * sin(2 * .pi * ($1.turns * place + $1.drift * across + $1.start)) }
-            let row = (middle + opening * fold) * height / Self.pitch
+            let row = (middle + opening * fold) * height
             // The light wanders over the sheet, so a ridge is heavy in one place and fine in another. The loose edges are thin.
             let light = 1 + 0.55 * sin(2 * .pi * (1.1 * place - 0.9 * across + glow))
             let weight = light * (0.35 + 0.65 * min(1, min(place, 1 - place) / 0.12)) / Double(Self.threads)
@@ -87,7 +88,7 @@ public struct ThemeArt: Sendable {
     }
 
     /// Up to seven, on the same grid, away from the sheet and from each other.
-    private func stars(columns: Int, rows: Int, left: Double, isTaken: [Bool]) -> [Dot] {
+    private func stars(columns: Int, rows: Int, left: Double, pitch: Double, isTaken: [Bool]) -> [Dot] {
         var dots: [Dot] = [], places: [(column: Int, row: Int)] = []
         for attempt in 0..<140 where places.count < 7 {
             let column = 2 + Int(Self.chance(seed * 41.3 + Double(attempt) * 17.17) * Double(columns - 4))
@@ -99,7 +100,7 @@ public struct ThemeArt: Sendable {
             guard !around, !places.contains(where: { hypot(Double($0.column - column), Double($0.row - row)) < 7 }) else { continue }
             places.append((column, row))
             func add(_ right: Int, _ down: Int, _ radius: Double) {
-                dots.append(Dot(x: left + Double(column + right) * Self.pitch, y: Double(row + down) * Self.pitch, radius: radius, isAccent: true))
+                dots.append(Dot(x: left + Double(column + right) * pitch, y: Double(row + down) * pitch, radius: radius * pitch / Self.pitch, isAccent: true))
             }
             add(0, 0, [1.55, 1.2, 0.8][kind])
             if kind == 0 { for (right, down) in [(1, 0), (-1, 0), (0, 1), (0, -1)] { add(right, down, 0.75) } }
