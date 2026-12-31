@@ -70,16 +70,17 @@ struct PictureWords {
         self.credit = credit
 
         let room = end - (credit.isEmpty ? 0 : 25) - shape.top
+        let text = Self.tied(draft.text, width: width)
         func quote(_ size: CGFloat) -> PictureText {
             // Loose under small words, tight under large ones.
             let spacing = size * 0.18 * min(1, max(0, (Self.largest - size) / 22))
             return PictureText(
-                draft.text, .medium, size, spacing: spacing, at: CGPoint(x: PictureShape.side, y: shape.top), width: width, height: room
+                text, .medium, size, spacing: spacing, at: CGPoint(x: PictureShape.side, y: shape.top), width: width, height: room
             )
         }
         var best = quote(Self.smallest)
         if !best.isCut {
-            var size = max(Self.smallest, Self.largestSize(for: draft.text, width: width).rounded(.down))
+            var size = max(Self.smallest, Self.largestSize(for: text, width: width).rounded(.down))
             best = quote(size)
             while best.isCut, size > Self.smallest {
                 size -= 1
@@ -103,21 +104,31 @@ struct PictureWords {
         }
     }
 
+    /// Ties a short last word to the one before it, so that it never ends up on a line of its own.
+    private static func tied(_ text: String, width: CGFloat) -> String {
+        guard !text.contains(where: \.isNewline), let space = text.lastIndex(of: " "), text[space...].count <= 7 else { return text }
+        let start = text[..<space].lastIndex(of: " ") ?? text.startIndex
+        guard size(filling: [String(text[start...])], width: width) >= largest else { return text }
+        return text.replacingCharacters(in: space...space, with: "\u{00A0}")
+    }
+
+    /// The size at which the widest of these fills a line.
+    private static func size(filling words: [String], width: CGFloat) -> CGFloat {
+        let widest = words.map { NSAttributedString(string: $0, attributes: [.font: PictureText.font(.medium, 100)]).size().width }.max() ?? 0
+        return widest > 0 ? 100 * width / widest : largest
+    }
+
     /// The size at which the longest word still fits on a line, and the longest line of a poem too.
     private static func largestSize(for text: String, width: CGFloat) -> CGFloat {
-        func size(filling words: [String]) -> CGFloat {
-            let widest = words.map { NSAttributedString(string: $0, attributes: [.font: PictureText.font(.medium, 100)]).size().width }.max() ?? 0
-            return widest > 0 ? 100 * width / widest : largest
-        }
         var words: [String] = []
         text.enumerateSubstrings(in: text.startIndex..., options: [.byWords, .substringNotRequired]) { _, _, range, _ in
             // With the punctuation around it, which the word itself leaves out.
             words.append(text[range].trimmingCharacters(in: .whitespacesAndNewlines))
         }
-        let limit = min(largest, size(filling: words))
+        let limit = min(largest, size(filling: words, width: width))
         let lines = text.components(separatedBy: .newlines)
         guard lines.count > 1 else { return limit }
-        let poem = size(filling: lines)
+        let poem = size(filling: lines, width: width)
         return poem >= smallestPoem ? min(limit, poem) : limit
     }
 }
@@ -129,7 +140,7 @@ struct PictureText {
     /// As wide and high as the text itself.
     private(set) var frame: CGRect
     let isCut: Bool
-    private let text: NSAttributedString
+    let text: NSAttributedString
     private let width: CGFloat
     private static let reading: NSStringDrawingOptions = [.usesLineFragmentOrigin, .usesFontLeading]
 

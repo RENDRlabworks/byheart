@@ -338,15 +338,12 @@ final class ByheartUITests: XCTestCase {
 
     /// Goes through with it, because the system's sheet can exist without being on the screen.
     private func tapInShareSheet(_ label: String, snapshot: String) {
-        let types = [XCUIElement.ElementType.button, .cell].map(\.rawValue)
-        let matches = app.descendants(matching: .any).matching(NSPredicate(format: "elementType IN %@ AND label == %@", types, label))
-        let end = Date.now.addingTimeInterval(20)
-        var action: XCUIElement?
-        // The page behind the sheet can have a button of the same name.
-        repeat { action = matches.allElementsBoundByIndex.first(where: \.isHittable) } while action == nil && Date.now < end
+        // Its actions are cells. The page behind it can have a button of the same name.
+        let action = app.cells.matching(NSPredicate(format: "label == %@", label)).firstMatch
+        let isShown = expectation(for: NSPredicate(format: "exists == 1 AND hittable == 1"), evaluatedWith: action)
+        wait(for: [isShown], timeout: 20)
         sleep(1)
         snap(snapshot)
-        guard let action else { return XCTFail("The share sheet has no \(label)") }
         action.tap()
     }
 

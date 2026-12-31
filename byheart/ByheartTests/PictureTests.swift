@@ -59,6 +59,16 @@ final class PictureTests: XCTestCase {
         }
     }
 
+    func testAShortLastWordIsNotLeftAlone() {
+        func words(_ text: String) -> String { PictureWords(QuoteDraft(text: text), shape: .square).quote.text.string }
+        XCTAssertEqual(words("but that we waste much of it."), "but that we waste much of\u{00A0}it.")
+        XCTAssertEqual(words("Be still."), "Be\u{00A0}still.")
+        // Not when the two together are long, or in a poem, which has its own lines.
+        for text in ["Simplify, simplify.", "Too much internationalization now.", "One", poem.text] {
+            XCTAssertEqual(words(text), text)
+        }
+    }
+
     func testAQuoteThatIsTooLongIsCut() {
         XCTAssertTrue(PictureWords(long(2), shape: .square).quote.isCut)
         XCTAssertFalse(PictureWords(long(2), shape: .tall).quote.isCut)
