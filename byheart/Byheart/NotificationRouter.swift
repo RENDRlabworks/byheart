@@ -3,7 +3,7 @@ import Foundation
 import Observation
 import UserNotifications
 
-/// Remembers which quote a tapped notification was about, until the library is on screen to open it.
+/// Remembers which quote a tapped notification or widget was about, until the library is on screen to open it.
 @MainActor
 @Observable
 final class NotificationRouter: NSObject, UNUserNotificationCenterDelegate {

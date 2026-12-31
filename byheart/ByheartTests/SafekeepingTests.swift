@@ -196,6 +196,43 @@ final class SafekeepingTests: XCTestCase {
         XCTAssertFalse(daily.requests(container.mainContext, now: now).contains { $0.content.userInfo[DailyQuote.quoteKey] as? String == gone.uuidString })
     }
 
+    /// The widget reads what the app left, so that has to follow every change, and iOS only draws a widget so often.
+    func testTheWidgetShowsTheSameQuotes() throws {
+        for index in 0..<5 { try library.add(QuoteDraft(text: "Quote \(index)", author: "Ann", source: "Letters")) }
+        let settings = try emptySettings()
+        XCTAssertNil(DailyPages.saved(in: settings))
+        var changes = 0
+        let daily = DailyQuote(defaults: settings) { changes += 1 }
+        func page(_ day: Int = 0) throws -> DailyPage {
+            try XCTUnwrap(DailyPages.saved(in: settings)?.page(on: DailyPlan.day(of: now) + day))
+        }
+        daily.refresh(container.mainContext, now: now)
+        XCTAssertEqual(changes, 1)
+        XCTAssertEqual(DailyPages.saved(in: settings)?.pages.count, DailyQuote.daysAhead)
+        let first = try page()
+        XCTAssertEqual(first.id, daily.today)
+        XCTAssertEqual([first.author, first.source], ["Ann", "Letters"])
+
+        daily.refresh(container.mainContext, now: now)
+        XCTAssertEqual(changes, 1, "Nothing changed")
+        let quote = try XCTUnwrap(library.quote(first.id))
+        try library.update(quote, with: QuoteDraft(text: "Better words", author: "Ann"))
+        daily.refresh(container.mainContext, now: now)
+        XCTAssertEqual(changes, 2)
+        XCTAssertEqual(try page(), DailyPage(id: first.id, text: "Better words", author: "Ann"))
+
+        try library.delete(quote)
+        daily.refresh(container.mainContext, now: now)
+        XCTAssertEqual(try page().id, daily.today)
+        XCTAssertFalse(try XCTUnwrap(DailyPages.saved(in: settings)).pages.contains { $0.id == first.id })
+
+        // Tomorrow, whether or not the app was opened in the meantime.
+        let tomorrow = try page(1).id
+        daily.refresh(container.mainContext, now: now + 86_400)
+        XCTAssertEqual(daily.today, tomorrow)
+        XCTAssertEqual(try page(1).id, tomorrow)
+    }
+
     private var collection: Catalog {
         Catalog(version: 1, topics: [.init(id: "time", name: "Time"), .init(id: "work", name: "Work")], quotes: (0..<12).map {
             CatalogQuote(id: UUID(), text: "New quote \($0)", author: "Seneca", topics: [$0 < 6 ? "time" : "work"])

@@ -33,7 +33,7 @@ enum DemoLibrary {
     @MainActor
     private static func resetSettings() {
         let settings = ByheartTheme.defaults
-        for key in [QuoteOrder.key, DailyQuote.isShownKey, DailyQuote.notifiesKey, DailyQuote.minutesKey, DailyQuote.planKey, DailyQuote.topicsKey, DailyQuote.sourceKey, BackupReminder.snoozedKey] {
+        for key in [QuoteOrder.key, DailyQuote.isShownKey, DailyQuote.notifiesKey, DailyQuote.minutesKey, DailyQuote.planKey, DailyQuote.pagesKey, DailyQuote.topicsKey, DailyQuote.sourceKey, BackupReminder.snoozedKey] {
             settings.removeObject(forKey: key)
         }
         if arguments.contains("-demo-new") {

@@ -60,12 +60,12 @@ public enum Geist: String, CaseIterable, Sendable {
     private static let registered: Void = registerFonts(allCases.map(\.rawValue))
 }
 
-/// The words of a quote in a picture. One setting of the variable font, with its plain letters instead of the curly ones.
+/// The words of a quote in a picture or the large widget. One setting of the variable font, with its plain letters instead of the curly ones.
 enum Fraunces: String, CaseIterable {
     case regular = "Fraunces-Quote"
     case italic = "Fraunces-QuoteItalic"
 
-    /// Only pictures need these, so nothing loads them before the first one.
+    /// Only pictures and the large widget need these, so nothing loads them before the first one.
     static func register() { _ = registered }
     private static let registered: Void = registerFonts(allCases.map(\.rawValue))
 }

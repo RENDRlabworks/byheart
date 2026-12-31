@@ -680,6 +680,13 @@ final class ByheartUITests: XCTestCase {
         app.buttons["settings-Save from Safari and Books"].tap()
         XCTAssertTrue(app.staticTexts["Save a quote"].waitForExistence(timeout: 5))
         snap("\(mode)-10-help")
+        app.buttons["Back"].firstMatch.tap()
+        app.buttons["settings-Widgets"].tap()
+        XCTAssertTrue(app.staticTexts["On the Home Screen"].waitForExistence(timeout: 5))
+        snap("\(mode)-14-widgets")
+        app.swipeUp()
+        sleep(1)
+        snap("\(mode)-14-widgets-end")
 
         launch("-demo", "-demo-new")
         XCTAssertTrue(app.buttons["daily-add"].waitForExistence(timeout: 10))

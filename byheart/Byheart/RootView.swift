@@ -14,6 +14,7 @@ enum Route: Hashable {
     case trash
     case help
     case topics
+    case widgets
 }
 
 struct RootView: View {
@@ -76,6 +77,8 @@ struct RootView: View {
             path = [.quote(id)]
             router.opened = nil
         }
+        // A tap on the widget.
+        .onOpenURL { router.opened = DailyPage.id(in: $0) }
         // After the sheets, which take it from here.
         .environment(\.voiceInput, voice)
     }
@@ -101,6 +104,7 @@ struct RootView: View {
         case .trash: TrashScreen()
         case .help: HelpScreen()
         case .topics: TopicScreen(catalog: daily.catalog, changed: refreshDaily)
+        case .widgets: WidgetScreen()
         }
     }
 
