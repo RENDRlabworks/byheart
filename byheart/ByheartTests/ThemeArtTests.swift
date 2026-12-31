@@ -39,6 +39,16 @@ final class ThemeArtTests: XCTestCase {
         }
     }
 
+    func testEveryStarIsWhole() {
+        for (name, art) in all {
+            for width in [150.0, 165, 180, 360] {
+                let dots = art.dots(width: width, height: 80).filter(\.isAccent)
+                // Only stars have dots of exactly this size.
+                XCTAssertTrue(dots.allSatisfy { $0.radius != 0.75 || $0.y > $0.radius }, "\(name) cuts a star at \(width)")
+            }
+        }
+    }
+
     /// Under a short quote, under a long one, and in a square.
     func testPicturesHaveTheSameSheetInMoreDots() {
         let pitch = 4.4

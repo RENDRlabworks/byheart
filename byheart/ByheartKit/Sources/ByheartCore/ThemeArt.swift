@@ -97,7 +97,8 @@ public struct ThemeArt: Sendable {
             let around = (max(0, column - room)...min(columns - 1, column + room)).contains { near in
                 (max(0, row - room)...min(rows - 1, row + room)).contains { isTaken[near * rows + $0] }
             }
-            guard !around, !places.contains(where: { hypot(Double($0.column - column), Double($0.row - row)) < 7 }) else { continue }
+            // The upper point of a large star would be cut in half at the edge.
+            guard !around, kind > 0 || row > 1, !places.contains(where: { hypot(Double($0.column - column), Double($0.row - row)) < 7 }) else { continue }
             places.append((column, row))
             func add(_ right: Int, _ down: Int, _ radius: Double) {
                 dots.append(Dot(x: left + Double(column + right) * pitch, y: Double(row + down) * pitch, radius: radius * pitch / Self.pitch, isAccent: true))
