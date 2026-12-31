@@ -145,7 +145,7 @@ final class PictureTests: XCTestCase {
     }
 
     func testThePictureShowsEverythingInTheColorsOfTheTheme() throws {
-        for (theme, scheme) in [(ByheartTheme.system, ColorScheme.light), (.system, .dark), (.inferno, .light), (.lighthouse, .dark)] {
+        for (theme, scheme) in [(ByheartTheme.system, ColorScheme.light), (.system, .dark), (.cinder, .light), (.saltwater, .dark)] {
             let palette = theme.palette
             var environment = EnvironmentValues()
             environment.colorScheme = palette.scheme ?? scheme
@@ -190,7 +190,7 @@ final class PictureTests: XCTestCase {
         func png(_ theme: ByheartTheme) -> Data? {
             QuotePicture(poem, shape: .square, palette: theme.palette, scheme: .dark).image.pngData()
         }
-        XCTAssertEqual(png(.inferno), png(.inferno))
-        XCTAssertNotEqual(png(.inferno), png(.walden))
+        XCTAssertEqual(png(.cinder), png(.cinder))
+        XCTAssertNotEqual(png(.cinder), png(.firefly))
     }
 }

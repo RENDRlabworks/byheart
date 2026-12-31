@@ -1,12 +1,12 @@
 import ByheartCore
 import SwiftUI
 
-/// Named after books, plays and poems. The raw values are the names from before: they are what is stored on
-/// the device and shared with the extension, so they never change. System keeps the original adaptive appearance.
+/// The raw values are the first names of the themes: they are what is stored on the device and shared with
+/// the extension, so they never change. System keeps the original adaptive appearance.
 public enum ByheartTheme: String, CaseIterable, Sendable {
     case system
-    case inferno = "ember", lighthouse = "tide", walden = "moss", verona = "clay", midsummer = "dusk"
-    case arden = "fern", scarlet = "cherry", eldorado = "saffron", nautilus = "abyss", wonderland = "bloom"
+    case cinder = "ember", saltwater = "tide", firefly = "moss", fresco = "clay", nocturne = "dusk"
+    case glasshouse = "fern", velvet = "cherry", solstice = "saffron", undertow = "abyss", daydream = "bloom"
 
     public static let key = "byheart.theme"
 
@@ -27,16 +27,16 @@ public enum ByheartTheme: String, CaseIterable, Sendable {
     public var palette: ThemePalette {
         switch self {
         case .system: .system
-        case .inferno: .init(.dark, art: .inferno, background: 0x140E0B, surface: 0x221813, primary: 0xFF6A1A, accent: 0xFFC46B, text: 0xFBF1E8)
-        case .lighthouse: .init(.light, art: .lighthouse, background: 0xEEF5F7, surface: 0xFFFFFF, primary: 0x1F5BD8, accent: 0x2EC4B6, text: 0x0D1B2A)
-        case .walden: .init(.dark, art: .walden, background: 0x0F1511, surface: 0x1A231C, primary: 0xA3E35F, accent: 0xF2D366, text: 0xEEF4EA)
-        case .verona: .init(.light, art: .verona, background: 0xF7F1E8, surface: 0xFFFCF7, primary: 0xC2410C, accent: 0x2F6E5E, text: 0x1E1A16)
-        case .midsummer: .init(.dark, art: .midsummer, background: 0x16112A, surface: 0x231B3F, primary: 0x9277FF, accent: 0xFF7EB8, text: 0xF4EFFF)
-        case .arden: .init(.light, art: .arden, background: 0xEDF6EF, surface: 0xFBFEFB, primary: 0x0B7A52, accent: 0x93E9C0, text: 0x0D1F16)
-        case .scarlet: .init(.dark, art: .scarlet, background: 0x170B0F, surface: 0x27141B, primary: 0xFF3355, accent: 0xFFB3BF, text: 0xFFF0F3)
-        case .eldorado: .init(.light, art: .eldorado, background: 0xFFF8E5, surface: 0xFFFDF7, primary: 0xECA400, accent: 0x2B3990, text: 0x221B0E, tint: 0x2B3990)
-        case .nautilus: .init(.dark, art: .nautilus, background: 0x06111B, surface: 0x0E1D2B, primary: 0x22C7EE, accent: 0xFF8A78, text: 0xE7F7FB)
-        case .wonderland: .init(.light, art: .wonderland, background: 0xFFF1F6, surface: 0xFFFFFF, primary: 0xD92A75, accent: 0xFF9B42, text: 0x2B0F1E, tint: 0xCB246B)
+        case .cinder: .init(.dark, art: .cinder, background: 0x140E0B, surface: 0x221813, primary: 0xFF6A1A, accent: 0xFFC46B, text: 0xFBF1E8)
+        case .saltwater: .init(.light, art: .saltwater, background: 0xEEF5F7, surface: 0xFFFFFF, primary: 0x1F5BD8, accent: 0x2EC4B6, text: 0x0D1B2A)
+        case .firefly: .init(.dark, art: .firefly, background: 0x0F1511, surface: 0x1A231C, primary: 0xA3E35F, accent: 0xF2D366, text: 0xEEF4EA)
+        case .fresco: .init(.light, art: .fresco, background: 0xF7F1E8, surface: 0xFFFCF7, primary: 0xC2410C, accent: 0x2F6E5E, text: 0x1E1A16)
+        case .nocturne: .init(.dark, art: .nocturne, background: 0x16112A, surface: 0x231B3F, primary: 0x9277FF, accent: 0xFF7EB8, text: 0xF4EFFF)
+        case .glasshouse: .init(.light, art: .glasshouse, background: 0xEDF6EF, surface: 0xFBFEFB, primary: 0x0B7A52, accent: 0x93E9C0, text: 0x0D1F16)
+        case .velvet: .init(.dark, art: .velvet, background: 0x170B0F, surface: 0x27141B, primary: 0xFF3355, accent: 0xFFB3BF, text: 0xFFF0F3)
+        case .solstice: .init(.light, art: .solstice, background: 0xFFF8E5, surface: 0xFFFDF7, primary: 0xECA400, accent: 0x2B3990, text: 0x221B0E, tint: 0x2B3990)
+        case .undertow: .init(.dark, art: .undertow, background: 0x06111B, surface: 0x0E1D2B, primary: 0x22C7EE, accent: 0xFF8A78, text: 0xE7F7FB)
+        case .daydream: .init(.light, art: .daydream, background: 0xFFF1F6, surface: 0xFFFFFF, primary: 0xD92A75, accent: 0xFF9B42, text: 0x2B0F1E, tint: 0xCB246B)
         }
     }
 }
@@ -68,7 +68,7 @@ public struct ThemePalette: Sendable {
         tint = Primer.accent
         onPrimary = .white
         onAccent = Primer.text
-        art = .walden
+        art = .firefly
         ribbon = Primer.ribbon
         source = Primer.accent
     }
@@ -81,7 +81,7 @@ public struct ThemePalette: Sendable {
         self.primary = Color(srgb: primary)
         self.accent = Color(srgb: accent)
         self.text = Color(srgb: text)
-        // Eldorado and Wonderland need stronger link text than their unmodified primary on the canvas.
+        // Solstice and Daydream need stronger link text than their unmodified primary on the canvas.
         self.tint = Color(srgb: tint ?? primary)
         onPrimary = Self.ink(over: primary)
         onAccent = Self.ink(over: accent)

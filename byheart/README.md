@@ -6,7 +6,7 @@ Requires iOS 18 or later. For a native preview without installing Xcode, use [Te
 
 ## Themes
 
-Open Settings, then Theme. Choose Inferno, Lighthouse, Walden, Verona, Midsummer, Arden, Scarlet, Eldorado, Nautilus or Wonderland to apply it immediately. The names come from books, plays and poems. System follows your iPhone’s appearance and is the default. The app and share extension remember the choice on this device. Changing it leaves quotes and tag colours alone.
+Open Settings, then Theme. Choose Cinder, Saltwater, Firefly, Fresco, Nocturne, Glasshouse, Velvet, Solstice, Undertow or Daydream to apply it immediately. System follows your iPhone’s appearance and is the default. The app and share extension remember the choice on this device. Changing it leaves quotes and tag colours alone.
 
 ## Settings and safekeeping
 

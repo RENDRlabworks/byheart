@@ -125,14 +125,14 @@ public struct ThemeArt: Sendable {
 }
 
 public extension ThemeArt {
-    static let inferno = ThemeArt(middle: [0.88, 0.80, 0.62, 0.46, 0.36], opening: [0.18, 0.32, 0.26, 0.34, 0.30], seed: 12)
-    static let lighthouse = ThemeArt(middle: [0.62, 0.44, 0.46, 0.58, 0.82], opening: [0.38, 0.22, 0.38, 0.34, 0.18], seed: 26)
-    static let walden = ThemeArt(middle: [0.38, 0.58, 0.72, 0.62, 0.44], opening: [0.34, 0.36, 0.24, 0.34, 0.34], seed: 22)
-    static let verona = ThemeArt(middle: [0.86, 0.74, 0.50, 0.44, 0.64], opening: [0.18, 0.32, 0.38, 0.30, 0.34], seed: 10)
-    static let midsummer = ThemeArt(middle: [0.34, 0.44, 0.58, 0.70, 0.82], opening: [0.24, 0.30, 0.42, 0.28, 0.16], seed: 3)
-    static let arden = ThemeArt(middle: [0.76, 0.78, 0.64, 0.54, 0.36], opening: [0.30, 0.26, 0.34, 0.38, 0.28], seed: 11)
-    static let scarlet = ThemeArt(middle: [0.84, 0.56, 0.52, 0.54, 0.68], opening: [0.44, 0.40, 0.36, 0.22, 0.26], seed: 9)
-    static let eldorado = ThemeArt(middle: [0.40, 0.48, 0.70, 0.68, 0.46], opening: [0.32, 0.32, 0.30, 0.36, 0.32], seed: 21)
-    static let nautilus = ThemeArt(middle: [0.86, 0.68, 0.48, 0.48, 0.72], opening: [0.24, 0.30, 0.37, 0.34, 0.28], seed: 5)
-    static let wonderland = ThemeArt(middle: [0.30, 0.50, 0.58, 0.72, 0.56], opening: [0.24, 0.36, 0.34, 0.26, 0.36], seed: 4)
+    static let cinder = ThemeArt(middle: [0.88, 0.80, 0.62, 0.46, 0.36], opening: [0.18, 0.32, 0.26, 0.34, 0.30], seed: 12)
+    static let saltwater = ThemeArt(middle: [0.62, 0.44, 0.46, 0.58, 0.82], opening: [0.38, 0.22, 0.38, 0.34, 0.18], seed: 26)
+    static let firefly = ThemeArt(middle: [0.38, 0.58, 0.72, 0.62, 0.44], opening: [0.34, 0.36, 0.24, 0.34, 0.34], seed: 22)
+    static let fresco = ThemeArt(middle: [0.86, 0.74, 0.50, 0.44, 0.64], opening: [0.18, 0.32, 0.38, 0.30, 0.34], seed: 10)
+    static let nocturne = ThemeArt(middle: [0.34, 0.44, 0.58, 0.70, 0.82], opening: [0.24, 0.30, 0.42, 0.28, 0.16], seed: 3)
+    static let glasshouse = ThemeArt(middle: [0.76, 0.78, 0.64, 0.54, 0.36], opening: [0.30, 0.26, 0.34, 0.38, 0.28], seed: 11)
+    static let velvet = ThemeArt(middle: [0.84, 0.56, 0.52, 0.54, 0.68], opening: [0.44, 0.40, 0.36, 0.22, 0.26], seed: 9)
+    static let solstice = ThemeArt(middle: [0.40, 0.48, 0.70, 0.68, 0.46], opening: [0.32, 0.32, 0.30, 0.36, 0.32], seed: 21)
+    static let undertow = ThemeArt(middle: [0.86, 0.68, 0.48, 0.48, 0.72], opening: [0.24, 0.30, 0.37, 0.34, 0.28], seed: 5)
+    static let daydream = ThemeArt(middle: [0.30, 0.50, 0.58, 0.72, 0.56], opening: [0.24, 0.36, 0.34, 0.26, 0.36], seed: 4)
 }
