@@ -187,7 +187,7 @@ public struct QuoteForm: View {
     private func save(evenIfSaved: Bool = false) {
         var entry = draft
         // A tag still in the text box counts, so nobody loses one by not pressing return.
-        entry.tags = TagName.unique(draft.tags + [typedTag])
+        entry.tags = TagName.unique(draft.tags + typedTag.split(separator: ",").map(String.init))
         entry = entry.cleaned
         let library = Library(context)
         do {

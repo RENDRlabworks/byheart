@@ -20,21 +20,37 @@ final class PictureTests: XCTestCase {
         XCTAssertGreaterThan(Self.quotes.count, 200)
         for shape in PictureShape.allCases {
             for quote in Self.quotes {
-                let words = PictureWords(quote.draft, shape: shape)
-                XCTAssertFalse(words.quote.isCut, "\(shape): \(quote.text)")
+                let words = PictureWords(quote.draft, shape: shape), name = "\(shape): \(quote.text)"
+                XCTAssertFalse(words.quote.isCut, name)
+                XCTAssertTrue(words.quote.isLastItalic, name)
                 XCTAssertEqual(words.quote.frame.minY, shape.top)
-                let edge = PictureShape.width - PictureShape.side
-                XCTAssertLessThanOrEqual(words.quote.frame.maxX, edge)
-                // The source at the bottom, the author above it, and the quote above both with some air in between.
-                var end = shape.height - shape.bottom
-                for line in words.credit {
+                XCTAssertLessThanOrEqual(words.quote.frame.maxX, PictureShape.width - PictureShape.side + 0.5, name)
+                XCTAssertEqual(words.quote.lines.joined().filter { !$0.isWhitespace }, quote.text.filter { !$0.isWhitespace })
+                // From the top down: the quote, the author, the source and the ribbon, with some air in between.
+                var end = words.quote.frame.maxY + 14
+                for line in [words.author, words.source].compactMap({ $0 }) {
                     XCTAssertFalse(line.isCut, quote.source)
-                    XCTAssertEqual(line.frame.maxY, end, accuracy: 0.01)
-                    end = line.frame.minY - 3
+                    XCTAssertGreaterThanOrEqual(line.frame.minY, end, name)
+                    end = line.frame.maxY + 8
                 }
-                XCTAssertLessThanOrEqual(words.quote.frame.maxY, end - 25)
+                XCTAssertGreaterThanOrEqual(words.ribbon.minY, end, name)
+                XCTAssertGreaterThanOrEqual(words.ribbon.height, shape.leastRibbon.small - 0.01, name)
+                XCTAssertEqual(words.ribbon.maxY, shape.ribbon.upperBound, accuracy: 0.01)
             }
         }
+    }
+
+    func testLinesAreBalanced() {
+        func lines(_ text: String, _ shape: PictureShape = .tall) -> [String] { PictureWords(QuoteDraft(text: text), shape: shape).quote.lines }
+        for shape in PictureShape.allCases {
+            XCTAssertEqual(lines("We need the tonic of wildness.", shape), ["We need the", "tonic of wildness."])
+        }
+        XCTAssertEqual(lines("Simplify, simplify."), ["Simplify,", "simplify."])
+        XCTAssertEqual(lines("Be still."), ["Be", "still."])
+        // Never through a word, even if that would make both lines shorter.
+        XCTAssertEqual(lines("Extraordinary claims"), ["Extraordinary", "claims"])
+        XCTAssertEqual(lines("  Words\n"), ["Words"])
+        XCTAssertFalse(PictureWords(QuoteDraft(text: "Words"), shape: .square).quote.isLastItalic)
     }
 
     func testTheSizeFollowsTheLength() {
@@ -46,63 +62,50 @@ final class PictureTests: XCTestCase {
         XCTAssertGreaterThan(size(boat.text, .tall), size(boat.text))
         // One word stays on one line, and languages without spaces are not taken for one long word.
         let word = PictureWords(QuoteDraft(text: "Donaudampfschifffahrtsgesellschaft"), shape: .square).quote
-        XCTAssertLessThan(word.size, 20)
-        XCTAssertLessThan(word.frame.height, word.size * 2)
-        XCTAssertGreaterThan(size("\u{5343}\u{91CC}\u{4E4B}\u{884C}\u{FF0C}\u{59CB}\u{4E8E}\u{8DB3}\u{4E0B}\u{3002}\u{5343}\u{91CC}\u{4E4B}\u{884C}\u{FF0C}\u{59CB}\u{4E8E}\u{8DB3}\u{4E0B}\u{3002}"), 30)
+        XCTAssertEqual(word.lines.count, 1)
+        XCTAssertLessThan(word.size, 22)
+        XCTAssertGreaterThan(size("\u{5343}\u{91CC}\u{4E4B}\u{884C}\u{FF0C}\u{59CB}\u{4E8E}\u{8DB3}\u{4E0B}\u{3002}\u{5343}\u{91CC}\u{4E4B}\u{884C}\u{FF0C}\u{59CB}\u{4E8E}\u{8DB3}\u{4E0B}\u{3002}"), 23)
     }
 
     func testAPoemKeepsItsLines() {
         for shape in PictureShape.allCases {
             let words = PictureWords(poem, shape: shape).quote
             XCTAssertGreaterThanOrEqual(words.size, 18)
-            XCTAssertLessThan(words.frame.height, words.size * 3.4, "It takes more than two lines")
-        }
-    }
-
-    func testAShortLastWordIsNotLeftAlone() {
-        func words(_ text: String) -> String { PictureWords(QuoteDraft(text: text), shape: .square).quote.text.string }
-        XCTAssertEqual(words("but that we waste much of it."), "but that we waste much of\u{00A0}it.")
-        XCTAssertEqual(words("Be still."), "Be\u{00A0}still.")
-        // Not when the two together are long, or in a poem, which has its own lines.
-        for text in ["Simplify, simplify.", "Too much internationalization now.", "One", poem.text] {
-            XCTAssertEqual(words(text), text)
+            XCTAssertEqual(words.lines, poem.text.components(separatedBy: "\n"))
         }
     }
 
     func testAQuoteThatIsTooLongIsCut() {
         XCTAssertTrue(PictureWords(long(2), shape: .square).quote.isCut)
         XCTAssertFalse(PictureWords(long(2), shape: .tall).quote.isCut)
-        let words = PictureWords(long(9), shape: .tall)
-        XCTAssertTrue(words.quote.isCut)
-        XCTAssertLessThan(words.quote.frame.maxY, words.credit[1].frame.minY)
+        for shape in PictureShape.allCases {
+            let words = PictureWords(long(9), shape: shape)
+            XCTAssertTrue(words.quote.isCut)
+            XCTAssertEqual(words.quote.lines.last?.last, "\u{2026}")
+            XCTAssertGreaterThanOrEqual(words.ribbon.height, shape.leastRibbon.small - 0.01)
+            XCTAssertLessThan(words.quote.frame.maxY, words.author?.frame.minY ?? 0)
+        }
         let endless = PictureWords(QuoteDraft(text: "Words", source: long(1).text), shape: .square)
         XCTAssertFalse(endless.quote.isCut)
-        XCTAssertLessThan(endless.credit[0].frame.height, 40)
+        XCTAssertEqual(endless.source?.lines.count, 2)
+        XCTAssertEqual(endless.source?.isCut, true)
     }
 
-    // MARK: Squares
+    func testTheFontsAreThere() {
+        Fraunces.register()
+        for face in Fraunces.allCases { XCTAssertEqual(UIFont(name: face.rawValue, size: 12)?.fontName, face.rawValue) }
+    }
 
-    func testSquaresAreFaintBehindTheWords() {
-        let nameless = QuoteDraft(text: boat.text)
-        for draft in [boat, poem, nameless, long(9), QuoteDraft(text: nameless.text, author: long(1).text)] {
-            for shape in PictureShape.allCases {
-                let words = PictureWords(draft, shape: shape), all = CGRect(x: 0, y: 0, width: PictureShape.width, height: shape.height)
-                let quote = words.quote.frame, credit = words.credit.map(\.frame)
-                for seed in [12.0, 345, 678] {
-                    var count = 0, strays = 0, behindQuote = 0.0, behindCredit = 0.0, strongest = 0.0
-                    words.squares(seed: seed) { square, opacity in
-                        count += 1
-                        if !all.contains(square) { strays += 1 }
-                        if square.minY < quote.maxY { behindQuote = max(behindQuote, opacity) }
-                        if credit.contains(where: { $0.intersects(square) }) { behindCredit = max(behindCredit, opacity) }
-                        strongest = max(strongest, opacity)
-                    }
-                    XCTAssertGreaterThan(count, 500, "Too little to see")
-                    XCTAssertEqual(strays, 0, "Squares outside of the picture")
-                    XCTAssertLessThan(behindQuote, Halftone.behindWords + 0.001)
-                    XCTAssertLessThan(behindCredit, Halftone.behindWords + 0.02)
-                    XCTAssertLessThanOrEqual(strongest, Halftone.strongest)
+    func testTheSourceCanBeRead() {
+        for theme in ByheartTheme.allCases {
+            for scheme in [ColorScheme.light, .dark] {
+                var environment = EnvironmentValues()
+                environment.colorScheme = theme.palette.scheme ?? scheme
+                let light = [theme.palette.source, theme.palette.canvas].map { color in
+                    let color = color.resolve(in: environment)
+                    return 0.2126 * Double(color.linearRed) + 0.7152 * Double(color.linearGreen) + 0.0722 * Double(color.linearBlue) + 0.05
                 }
+                XCTAssertGreaterThan(max(light[0], light[1]) / min(light[0], light[1]), 4.5, "\(theme.name), \(scheme)")
             }
         }
     }
@@ -142,40 +145,52 @@ final class PictureTests: XCTestCase {
     }
 
     func testThePictureShowsEverythingInTheColorsOfTheTheme() throws {
-        let id = try XCTUnwrap(UUID(uuidString: "465A31F3-C3FD-527F-980F-2B8BC380DE5D"))
-        for (theme, scheme) in [(ByheartTheme.system, ColorScheme.light), (.system, .dark), (.ember, .light), (.tide, .dark)] {
+        for (theme, scheme) in [(ByheartTheme.system, ColorScheme.light), (.system, .dark), (.cinder, .light), (.saltwater, .dark)] {
+            let palette = theme.palette
             var environment = EnvironmentValues()
-            environment.colorScheme = theme.palette.scheme ?? scheme
-            func layer(_ color: Color, over below: [Double] = [0, 0, 0]) -> [Double] {
-                let color = color.resolve(in: environment), amount = Double(color.opacity)
-                return zip([color.red, color.green, color.blue], below).map { Double($0) * amount + $1 * (1 - amount) }
+            environment.colorScheme = palette.scheme ?? scheme
+            func parts(_ color: Color) -> [Double] {
+                let color = color.resolve(in: environment)
+                return [color.red, color.green, color.blue].map(Double.init)
             }
-            let card = layer(theme.palette.header, over: layer(theme.palette.surface)), ink = layer(theme.palette.text)
+            let canvas = parts(palette.canvas), ink = parts(palette.text), primary = parts(palette.primary)
             for shape in PictureShape.allCases {
-                let picture = QuotePicture(boat, id: id, shape: shape, palette: theme.palette, scheme: scheme)
+                let picture = QuotePicture(boat, shape: shape, palette: palette, scheme: scheme)
                 XCTAssertFalse(picture.isCut)
-                let pixels = try Pixels(picture.image), name = "\(theme.rawValue), \(scheme), \(shape)"
+                let pixels = try Pixels(picture.image), name = "\(theme.name), \(scheme), \(shape)"
                 XCTAssertEqual([pixels.width, pixels.height], [1080, shape == .square ? 1080 : 1920])
                 XCTAssertEqual(picture.image.size, CGSize(width: 360, height: shape.height))
-                // The squares start one point in from every edge.
-                XCTAssertEqual(pixels.count(card, in: CGRect(x: 0, y: 0, width: 360, height: 1)), 3240, "\(name): the edge is not \(card)")
-                // Down to the last line of the quote, and the author and source.
+                XCTAssertEqual(pixels.count(canvas, in: CGRect(x: 0, y: 0, width: 360, height: 20)), 64800, "\(name): the edge is not \(canvas)")
+
                 let words = PictureWords(boat, shape: shape), quote = words.quote.frame
-                let line = words.quote.size * 1.3
-                for place in [CGRect(x: quote.minX, y: quote.maxY - line, width: quote.width, height: line)] + words.credit.map(\.frame) {
-                    XCTAssertGreaterThan(pixels.count(ink, in: place), 300, "\(name): words are missing at \(place)")
+                let author = try XCTUnwrap(words.author).frame, source = try XCTUnwrap(words.source).frame
+                func check(_ what: String, _ color: [Double], _ x: Double, _ y: Double, _ width: Double, _ height: Double, over least: Int) {
+                    let count = pixels.count(color, in: CGRect(x: x, y: y, width: width, height: height))
+                    XCTAssertGreaterThan(count, least, "\(name): the \(what) is missing")
                 }
-                XCTAssertEqual(pixels.count(ink, in: CGRect(x: 0, y: 0, width: 360, height: quote.minY)), 0, name)
+                let mark = shape.mark, logo = shape.logo, tall = logo.upperBound - logo.lowerBound
+                check("quote mark", primary, PictureShape.side, mark.lowerBound, 44, mark.upperBound - mark.lowerBound, over: 3000)
+                check("first line", ink, quote.minX, quote.minY, quote.width, words.quote.size * 0.7, over: 1000)
+                check("last line", ink, quote.minX, quote.maxY - words.quote.size * 0.7, quote.width, words.quote.size * 0.7, over: 1000)
+                check("author", ink, author.minX, author.minY, author.width, author.height, over: 300)
+                check("source", parts(palette.source), source.minX, source.minY, source.width, source.height, over: 300)
+                check("cube of the logo", ink, shape == .square ? 180 : PictureShape.side, logo.lowerBound, shape == .square ? 158 : tall, tall, over: 1200)
+                check("name in the logo", ink, shape == .square ? 280 : 50, logo.lowerBound, 58, tall, over: 600)
+                check("ribbon", primary, 0, words.ribbon.minY, 360, words.ribbon.height, over: 20000)
+                check("ribbon's second colour", parts(palette.ribbon), 0, words.ribbon.minY, 360, words.ribbon.height, over: 5000)
+                // Nothing in the space between the source and the ribbon.
+                let from = (source.maxY + 5).rounded(.up), to = (words.ribbon.minY - 4).rounded(.down)
+                XCTAssertGreaterThan(to, from)
+                XCTAssertEqual(pixels.count(canvas, in: CGRect(x: 0, y: from, width: 360, height: to - from)), Int(360 * 9 * (to - from)), name)
             }
         }
     }
 
     func testTheSameQuoteAlwaysGivesTheSamePicture() {
-        func png(_ id: UUID) -> Data? {
-            QuotePicture(poem, id: id, shape: .square, palette: ByheartTheme.ember.palette, scheme: .dark).image.pngData()
+        func png(_ theme: ByheartTheme) -> Data? {
+            QuotePicture(poem, shape: .square, palette: theme.palette, scheme: .dark).image.pngData()
         }
-        let one = UUID(), two = UUID()
-        XCTAssertEqual(png(one), png(one))
-        XCTAssertNotEqual(png(one), png(two))
+        XCTAssertEqual(png(.cinder), png(.cinder))
+        XCTAssertNotEqual(png(.cinder), png(.firefly))
     }
 }

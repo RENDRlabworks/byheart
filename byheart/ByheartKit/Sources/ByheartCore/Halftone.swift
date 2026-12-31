@@ -1,8 +1,8 @@
 import Foundation
 
-/// A slowly drifting cloud drawn in the same small squares as the voice bar, for the quote of the day
-/// and for pictures of quotes. It covers all of them. It stays faint behind the words and gathers strength
-/// at the bottom right, where there are none.
+/// A slowly drifting cloud drawn in the same small squares as the voice bar, for the quote of the day.
+/// It covers all of the card. It stays faint behind the words and gathers strength at the bottom right,
+/// where there are none.
 public enum Halftone {
     /// How strong a square can get, behind the words and away from them.
     public static let behindWords = 0.32
@@ -13,8 +13,7 @@ public enum Halftone {
     /// Calls `put` with the column, the row counted from the bottom, and the opacity of every square that shows.
     /// `seed` picks the shape of the cloud. `wordsEnd` is where the author and source stop.
     public static func squares(
-        width: Double, height: Double, time: Double, seed: Double, wordsEnd: Double = 0, corner: Double = corner,
-        _ put: (Int, Int, Double) -> Void
+        width: Double, height: Double, time: Double, seed: Double, wordsEnd: Double = 0, _ put: (Int, Int, Double) -> Void
     ) {
         let columns = DotField.count(in: width), rows = DotField.count(in: height)
         let left = DotField.left(in: width)
@@ -33,21 +32,6 @@ public enum Halftone {
                 put(column, row, strength * (behindWords + (strongest - behindWords) * room))
             }
         }
-    }
-
-    /// A moment when the cloud fills the corner well, for a picture, which has only one.
-    public static func fullestTime(width: Double, height: Double, seed: Double, corner: Double = corner) -> Double {
-        func light(at time: Double) -> Double {
-            var sum = 0.0
-            for x in stride(from: width * 0.62, to: width, by: 15) {
-                for up in stride(from: 4, to: corner * 0.6, by: 15) {
-                    sum += ease((cloud(x, height - up, time: time, seed: seed) - 0.36) / 0.36)
-                }
-            }
-            return sum
-        }
-        let times = stride(from: 0.0, to: 96, by: 8).map { (time: $0, light: light(at: $0)) }
-        return times.max { $0.light < $1.light }?.time ?? 0
     }
 
     /// A different cloud for each quote, the same one every time.
