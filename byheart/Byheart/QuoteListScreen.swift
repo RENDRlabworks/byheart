@@ -19,7 +19,7 @@ final class Browsing {
 }
 
 /// What can be done to a quote without opening it.
-enum QuoteAction { case copy, favorite, edit, delete }
+enum QuoteAction { case copy, share, favorite, edit, delete }
 
 struct QuoteListScreen: View {
     let browsing: Browsing
@@ -100,8 +100,6 @@ struct QuoteEntry: Identifiable {
     let isFavorite: Bool
     let tags: [TagEntry]
     let search: SearchText
-    /// With its own line breaks, for the share sheet.
-    let shareText: String
 
     var credit: String { [author, source].filter { !$0.isEmpty }.joined(separator: " \u{00B7} ") }
 
@@ -112,7 +110,6 @@ struct QuoteEntry: Identifiable {
         author = quote.author
         source = quote.source
         isFavorite = quote.isFavorite
-        shareText = QuoteDraft(text: quote.text, author: quote.author, source: quote.source, page: quote.page).shareText
         tags = quote.sortedTags.map { TagEntry($0) }
         search = SearchText(text: quote.text, author: author, source: source, tags: tags.map(\.name))
     }
@@ -480,7 +477,7 @@ struct QuoteMenu: View {
 
     var body: some View {
         Button { act(.copy) } label: { Label("Copy", systemImage: "doc.on.doc") }
-        ShareLink(item: entry.shareText) { Label("Share", systemImage: "square.and.arrow.up") }
+        Button { act(.share) } label: { Label("Share", systemImage: "square.and.arrow.up") }
         Button { act(.favorite) } label: {
             Label(entry.isFavorite ? "Remove favorite" : "Favorite", systemImage: entry.isFavorite ? "star.slash" : "star")
         }

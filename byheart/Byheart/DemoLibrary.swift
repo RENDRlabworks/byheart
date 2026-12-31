@@ -5,7 +5,8 @@ import SwiftData
 import SwiftUI
 
 /// Sample quotes in memory, for UI tests and screenshots. Launch with `-demo` or `-demo-empty`,
-/// add `-demo-backup-due` to see the reminder, and `-demo-new` for a quote of the day that is not in the library.
+/// add `-demo-backup-due` to see the reminder, `-demo-new` for a quote of the day that is not in the library,
+/// and `-demo-long` for a ninth quote that is too long for a square picture.
 enum DemoLibrary {
     static var isRequested: Bool { !Set(["-demo", "-demo-empty"]).isDisjoint(with: arguments) }
     private static var arguments: [String] { ProcessInfo.processInfo.arguments }
@@ -16,6 +17,7 @@ enum DemoLibrary {
         resetSettings()
         guard arguments.contains("-demo") else { return container }
         let library = Library(container.mainContext)
+        let quotes = (arguments.contains("-demo-long") ? [long] : []) + Self.quotes
         for (index, draft) in quotes.reversed().enumerated() {
             let quote = try library.add(draft)
             quote.dateAdded = Date(timeIntervalSinceNow: Double(index - quotes.count) * 86_400)
@@ -48,6 +50,8 @@ enum DemoLibrary {
         let plan = DailyPlan(picks: [DailyPlan.day(of: .now): id])
         ByheartTheme.defaults.set(try? JSONEncoder().encode(plan), forKey: DailyQuote.planKey)
     }
+
+    private static let long = QuoteDraft(text: "I went to the woods because I wished to live deliberately, to front only the essential facts of life, and see if I could not learn what it had to teach, and not, when I came to die, discover that I had not lived. I did not wish to live what was not life, living is so dear; nor did I wish to practise resignation, unless it was quite necessary. I wanted to live deep and suck out all the marrow of life, to live so sturdily and Spartan-like as to put to rout all that was not life, to cut a broad swath and shave close, to drive life into a corner, and reduce it to its lowest terms.", author: "Henry David Thoreau", source: "Walden", page: "Chapter 2")
 
     /// All long out of copyright.
     private static let quotes = [

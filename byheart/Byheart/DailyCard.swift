@@ -8,7 +8,6 @@ struct DailyEntry {
     let text: String
     let author: String
     let source: String
-    let shareText: String
     /// Nil while the quote is not in the library.
     let saved: QuoteEntry?
 
@@ -17,7 +16,6 @@ struct DailyEntry {
         text = saved.text
         author = saved.author
         source = saved.source
-        shareText = saved.shareText
         self.saved = saved
     }
 
@@ -26,13 +24,12 @@ struct DailyEntry {
         text = TextFold.singleLine(new.text)
         author = new.author
         source = new.source
-        shareText = new.shareText
         saved = nil
     }
 }
 
 /// What can be done with a quote that is not in the library yet.
-enum NewQuoteAction { case add, another, copy, topics }
+enum NewQuoteAction { case add, another, copy, share, topics }
 
 /// The quote of the day, in the colour of the list's header with the theme's main colour drifting behind it.
 struct DailyCard: View {
@@ -100,7 +97,7 @@ struct DailyCard: View {
         } else {
             Button { actOnNew(.add) } label: { Label("Add to library", systemImage: "plus") }
             Button { actOnNew(.copy) } label: { Label("Copy", systemImage: "doc.on.doc") }
-            ShareLink(item: entry.shareText) { Label("Share", systemImage: "square.and.arrow.up") }
+            Button { actOnNew(.share) } label: { Label("Share", systemImage: "square.and.arrow.up") }
             Divider()
             Button { actOnNew(.another) } label: { Label("Show another", systemImage: "arrow.clockwise") }
             Button { actOnNew(.topics) } label: { Label("Choose topics", systemImage: "checklist") }

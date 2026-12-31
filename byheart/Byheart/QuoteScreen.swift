@@ -18,12 +18,17 @@ struct QuoteScreen: View {
     private let new: CatalogQuote?
     private let topics: [String]
     private let add: (CatalogQuote) -> Void
+    private let share: (SharedQuote) -> Void
     private let delete: (Quote) -> Void
 
-    init(id: UUID, new: CatalogQuote?, topics: [String], add: @escaping (CatalogQuote) -> Void, delete: @escaping (Quote) -> Void) {
+    init(
+        id: UUID, new: CatalogQuote?, topics: [String], add: @escaping (CatalogQuote) -> Void,
+        share: @escaping (SharedQuote) -> Void, delete: @escaping (Quote) -> Void
+    ) {
         self.new = new
         self.topics = topics
         self.add = add
+        self.share = share
         self.delete = delete
         _matches = Query(filter: #Predicate<Quote> { $0.uuid == id })
     }
@@ -78,7 +83,7 @@ struct QuoteScreen: View {
 
     @ViewBuilder
     private func buttons(_ quote: Quote) -> some View {
-        sendButtons(quote.draft.shareText)
+        sendButtons(SharedQuote(quote))
         Button { isEditing = true } label: { Label("Edit", systemImage: "pencil") }
             .buttonStyle(PrimerButtonStyle(fillsWidth: true))
         Button { isConfirming = true } label: { Label("Delete", systemImage: "trash") }
@@ -87,16 +92,16 @@ struct QuoteScreen: View {
 
     @ViewBuilder
     private func buttons(_ new: CatalogQuote) -> some View {
-        sendButtons(new.shareText)
+        sendButtons(SharedQuote(new))
         Button { add(new) } label: { Label("Add to library", systemImage: "plus") }
             .buttonStyle(PrimerButtonStyle(.primary, fillsWidth: true))
             .accessibilityIdentifier("add-new-quote")
     }
 
     @ViewBuilder
-    private func sendButtons(_ text: String) -> some View {
+    private func sendButtons(_ quote: SharedQuote) -> some View {
         Button {
-            UIPasteboard.general.string = text
+            UIPasteboard.general.string = quote.draft.shareText
             copies += 1
             AccessibilityNotification.Announcement("Copied").post()
         } label: {
@@ -109,7 +114,7 @@ struct QuoteScreen: View {
             try? await Task.sleep(for: .seconds(2.5))
             if !Task.isCancelled { justCopied = false }
         }
-        ShareLink(item: text) { Label("Share", systemImage: "square.and.arrow.up") }
+        Button { share(quote) } label: { Label("Share", systemImage: "square.and.arrow.up") }
             .buttonStyle(PrimerButtonStyle(fillsWidth: true))
     }
 }

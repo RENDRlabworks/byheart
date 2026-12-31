@@ -27,6 +27,7 @@ struct RootView: View {
     @State private var toast: Toast?
     @State private var isAdding = false
     @State private var editing: Quote?
+    @State private var sharing: SharedQuote?
     @State private var reloads = 0
     private let router = NotificationRouter.shared
 
@@ -60,6 +61,7 @@ struct RootView: View {
         .sheet(item: $editing) { quote in
             QuoteForm(.edit(quote)) { editing = nil }
         }
+        .sheet(item: $sharing) { ShareScreen(quote: $0) }
         .onChange(of: scenePhase, initial: true) { _, phase in
             if phase == .active { try? Library(context).emptyTrash(onlyExpired: true) }
             // Also on the way out, so tomorrow's notification has the latest wording.
@@ -90,7 +92,7 @@ struct RootView: View {
         switch route {
         case .quote(let id):
             let new = daily.catalog.quote(id)
-            QuoteScreen(id: id, new: new, topics: new.map(daily.catalog.topicNames) ?? [], add: add) { act(.delete, $0) }
+            QuoteScreen(id: id, new: new, topics: new.map(daily.catalog.topicNames) ?? [], add: add, share: { sharing = $0 }) { act(.delete, $0) }
         case .tags: TagListScreen()
         case .tag(let id): TagScreen(id: id)
         case .settings: SettingsScreen(theme: theme, topicCount: daily.catalog.topics.count, refreshDaily: refreshDaily)
@@ -130,8 +132,9 @@ struct RootView: View {
             daily.showAnother(context)
             daily.schedule(context)
         case .copy:
-            UIPasteboard.general.string = new.shareText
+            UIPasteboard.general.string = new.draft.shareText
             toast = Toast("Copied")
+        case .share: sharing = SharedQuote(new)
         case .topics: path.append(.topics)
         }
     }
@@ -143,6 +146,7 @@ struct RootView: View {
         case .copy:
             UIPasteboard.general.string = quote.draft.shareText
             toast = Toast("Copied")
+        case .share: sharing = SharedQuote(quote)
         case .favorite:
             try? library.setFavorite(!quote.isFavorite, for: quote)
         case .delete:

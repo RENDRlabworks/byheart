@@ -2,7 +2,6 @@ import ByheartCore
 import ByheartKit
 import SwiftData
 import SwiftUI
-import UIKit
 
 struct TransferScreen: View {
     @Environment(\.byheartPalette) private var palette
@@ -121,19 +120,5 @@ struct TransferScreen: View {
         switch outcome {
         case .success(let message), .failure(let message): AccessibilityNotification.Announcement(message).post()
         }
-    }
-}
-
-/// The system share sheet. `ShareLink` shows the same one but never says whether anything was saved.
-@MainActor
-private enum ShareSheet {
-    /// Opened over the whole app, because inside a SwiftUI sheet it stays invisible.
-    static func open(_ file: URL, onFinish: @escaping (_ isDone: Bool) -> Void) {
-        let windows = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }
-        guard var top = windows.first?.rootViewController else { return }
-        while let next = top.presentedViewController { top = next }
-        let sheet = UIActivityViewController(activityItems: [file], applicationActivities: nil)
-        sheet.completionWithItemsHandler = { _, isDone, _, _ in onFinish(isDone) }
-        top.present(sheet, animated: true)
     }
 }

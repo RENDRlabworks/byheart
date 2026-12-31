@@ -166,4 +166,25 @@ final class VoiceTests: XCTestCase {
             }
         }
     }
+
+    /// A picture stands still, so its one moment has to be a good one.
+    func testThePictureHasAFullCorner() {
+        for shape in PictureShape.allCases {
+            for id in (0..<40).map({ _ in UUID() }) {
+                let seed = Halftone.seed(for: id)
+                let time = Halftone.fullestTime(width: PictureShape.width, height: shape.height, seed: seed, corner: shape.corner)
+                var bright = 0, all = 0, above = 0.0
+                Halftone.squares(
+                    width: PictureShape.width, height: shape.height, time: time, seed: seed, wordsEnd: 158, corner: shape.corner
+                ) { column, row, strength in
+                    all += 1
+                    if strength > 0.4 { bright += 1 }
+                    if Double(row) * DotField.pitch + DotField.dot >= shape.corner { above = max(above, strength) }
+                }
+                XCTAssertGreaterThan(bright, 30, "\(shape), \(id)")
+                XCTAssertGreaterThan(all, 500, "\(shape), \(id)")
+                XCTAssertLessThanOrEqual(above, Halftone.behindWords)
+            }
+        }
+    }
 }

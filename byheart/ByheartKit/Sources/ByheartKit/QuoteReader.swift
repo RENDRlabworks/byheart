@@ -18,7 +18,7 @@ public struct QuoteReader: View {
 
     /// One that is not in the library yet.
     public init(_ new: CatalogQuote, topics: [String]) {
-        quote = QuoteDraft(text: new.text, author: new.author, source: new.source)
+        quote = new.draft
         self.topics = topics.joined(separator: ", ")
         tags = []
         dateAdded = nil

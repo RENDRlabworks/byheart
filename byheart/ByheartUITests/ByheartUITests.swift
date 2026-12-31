@@ -97,6 +97,7 @@ final class ByheartUITests: XCTestCase {
         app.buttons["Clear"].tap()
         waitForCount("8 quotes")
         snap("daily-ember")
+        snapPictures("share-ember")
 
         app.terminate()
         launch("-demo")
@@ -113,6 +114,7 @@ final class ByheartUITests: XCTestCase {
         app.buttons["Back"].firstMatch.tap()
         waitForCount("8 quotes")
         snap("daily-tide")
+        snapPictures("share-tide")
         openThemes()
         let system = app.buttons["theme-system"]
         system.tap()
@@ -319,14 +321,7 @@ final class ByheartUITests: XCTestCase {
         app.buttons["Export"].tap()
         XCTAssertTrue(app.staticTexts["No JSON export yet."].waitForExistence(timeout: 5))
         app.buttons["Export JSON"].tap()
-        // Goes through with it, because the sheet can exist without being on the screen.
-        let types = [XCUIElement.ElementType.button, .cell].map(\.rawValue)
-        let copy = app.descendants(matching: .any).matching(NSPredicate(format: "elementType IN %@ AND label == 'Copy'", types)).firstMatch
-        let isShown = expectation(for: NSPredicate(format: "exists == 1 AND hittable == 1"), evaluatedWith: copy)
-        wait(for: [isShown], timeout: 20)
-        sleep(1)
-        snap("export-sheet")
-        copy.tap()
+        tapInShareSheet("Copy", snapshot: "export-sheet")
         let done = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Last JSON export'")).firstMatch
         XCTAssertTrue(done.waitForExistence(timeout: 15), "The export was not noticed")
         app.buttons["Back"].firstMatch.tap()
@@ -339,6 +334,115 @@ final class ByheartUITests: XCTestCase {
         app.buttons["Not now"].tap()
         XCTAssertTrue(reminder.waitForNonExistence(timeout: 5))
         waitForCount("8 quotes")
+    }
+
+    /// Goes through with it, because the system's sheet can exist without being on the screen.
+    private func tapInShareSheet(_ label: String, snapshot: String) {
+        let types = [XCUIElement.ElementType.button, .cell].map(\.rawValue)
+        let matches = app.descendants(matching: .any).matching(NSPredicate(format: "elementType IN %@ AND label == %@", types, label))
+        let end = Date.now.addingTimeInterval(20)
+        var action: XCUIElement?
+        // The page behind the sheet can have a button of the same name.
+        repeat { action = matches.allElementsBoundByIndex.first(where: \.isHittable) } while action == nil && Date.now < end
+        sleep(1)
+        snap(snapshot)
+        guard let action else { return XCTFail("The share sheet has no \(label)") }
+        action.tap()
+    }
+
+    private var picture: XCUIElement { field("share-picture") }
+
+    /// From the list to the first quote, its picture in both shapes, and back again.
+    private func snapPictures(_ name: String) {
+        rows.firstMatch.tap()
+        XCTAssertTrue(app.buttons["Share"].waitForExistence(timeout: 5))
+        app.buttons["Share"].tap()
+        XCTAssertTrue(picture.waitForExistence(timeout: 10))
+        sleep(1)
+        snap(name)
+        app.buttons["share-tall"].tap()
+        XCTAssertTrue(app.buttons["share-tall"].isSelected)
+        snap("\(name)-tall")
+        app.buttons["Close"].tap()
+        XCTAssertTrue(picture.waitForNonExistence(timeout: 5))
+        app.buttons["Back"].firstMatch.tap()
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 5))
+    }
+
+    func testSharingAPicture() {
+        launch("-demo")
+        waitForCount("8 quotes")
+        rows.firstMatch.tap()
+        app.buttons["Share"].tap()
+        XCTAssertTrue(picture.waitForExistence(timeout: 10))
+        XCTAssertTrue(picture.label.contains("a short space of time"))
+        XCTAssertTrue(app.buttons["share-square"].isSelected)
+        XCTAssertEqual(picture.frame.width, picture.frame.height, accuracy: 1)
+        app.buttons["share-tall"].tap()
+        XCTAssertTrue(app.buttons["share-tall"].isSelected)
+        XCTAssertEqual(picture.frame.height / picture.frame.width, 640 / 360, accuracy: 0.02)
+        XCTAssertLessThanOrEqual(picture.frame.maxY, app.buttons["share-tall"].frame.minY)
+
+        // Saving asks for permission the first time, and closes the app if it never says what for.
+        app.buttons["Share image"].tap()
+        tapInShareSheet("Save Image", snapshot: "share-sheet")
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"]
+        if allow.waitForExistence(timeout: 10) {
+            snap("share-question")
+            allow.tap()
+        }
+        sleep(2)
+        XCTAssertEqual(app.state, .runningForeground, "Saving the picture closed the app")
+        XCTAssertTrue(picture.exists)
+
+        app.buttons["Share text"].tap()
+        tapInShareSheet("Copy", snapshot: "share-text")
+        let isBack = expectation(for: NSPredicate(format: "hittable == 1"), evaluatedWith: app.buttons["Share image"])
+        wait(for: [isBack], timeout: 10)
+        app.buttons["Close"].tap()
+        XCTAssertTrue(picture.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Edit"].exists)
+    }
+
+    func testSharingFromTheMenus() {
+        let card = app.buttons["daily-quote"]
+        for (arguments, words) in [(["-demo"], "Have nothing in your houses"), (["-demo", "-demo-new"], "castles in the air")] {
+            app.launchArguments = arguments
+            app.launch()
+            XCTAssertTrue(card.waitForExistence(timeout: 10))
+            card.press(forDuration: 1.2)
+            XCTAssertTrue(app.buttons["Share"].waitForExistence(timeout: 5))
+            app.buttons["Share"].tap()
+            XCTAssertTrue(picture.waitForExistence(timeout: 10))
+            XCTAssertTrue(picture.label.contains(words), picture.label)
+            sleep(1)
+            snap("share-daily-\(arguments.count)")
+            app.buttons["Close"].tap()
+            XCTAssertTrue(picture.waitForNonExistence(timeout: 5))
+        }
+        rows.firstMatch.press(forDuration: 1.2)
+        XCTAssertTrue(app.buttons["Share"].waitForExistence(timeout: 5))
+        app.buttons["Share"].tap()
+        XCTAssertTrue(picture.waitForExistence(timeout: 10))
+        XCTAssertTrue(picture.label.contains("a short space of time"), picture.label)
+    }
+
+    func testAQuoteTooLongForASquare() {
+        launch("-demo", "-demo-long")
+        waitForCount("9 quotes")
+        rows.firstMatch.tap()
+        app.buttons["Share"].tap()
+        XCTAssertTrue(picture.waitForExistence(timeout: 10))
+        // The shape that shows all of it comes first.
+        XCTAssertTrue(app.buttons["share-tall"].isSelected)
+        let notice = field("share-too-long")
+        XCTAssertFalse(notice.exists)
+        sleep(1)
+        snap("share-long-tall")
+        app.buttons["share-square"].tap()
+        XCTAssertTrue(notice.waitForExistence(timeout: 5))
+        XCTAssertTrue(notice.label.contains("Tall has room"), notice.label)
+        snap("share-long")
     }
 
     private func waitForWords(_ text: String) {
@@ -570,6 +674,7 @@ final class ByheartUITests: XCTestCase {
         launch("-demo", "-demo-new")
         XCTAssertTrue(app.buttons["daily-add"].waitForExistence(timeout: 10))
         snap("\(mode)-11-new")
+        snapPictures("\(mode)-13-share")
         openSettings()
         app.buttons["settings-Topics"].tap()
         XCTAssertTrue(app.buttons["topic-calm"].waitForExistence(timeout: 5))
@@ -602,5 +707,11 @@ final class ByheartUITests: XCTestCase {
         rows.firstMatch.tap()
         XCTAssertTrue(app.buttons["Copy"].waitForExistence(timeout: 5))
         snap("large-2-detail")
+        app.buttons["Share"].tap()
+        XCTAssertTrue(picture.waitForExistence(timeout: 10))
+        sleep(1)
+        snap("large-3-share")
+        XCTAssertGreaterThan(picture.frame.height, 200, "Too small to see")
+        XCTAssertTrue(app.buttons["Share image"].isHittable)
     }
 }

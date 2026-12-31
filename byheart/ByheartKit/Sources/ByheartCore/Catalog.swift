@@ -76,7 +76,7 @@ public struct CatalogQuote: Codable, Equatable, Identifiable, Sendable {
         self.topics = topics
     }
 
-    public var shareText: String { QuoteDraft(text: text, author: author, source: source).shareText }
+    public var draft: QuoteDraft { QuoteDraft(text: text, author: author, source: source) }
 }
 
 /// Where the quote of the day comes from.

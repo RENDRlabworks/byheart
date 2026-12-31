@@ -14,6 +14,8 @@
 	<false/>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Byheart listens while you say a quote out loud, and only then.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Puts the picture of a quote in your photos when you choose Save Image.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Turns what you say into text, on your iPhone when it supports your language and otherwise on Apple's servers.</string>
 	<key>UIBackgroundModes</key>
