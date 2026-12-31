@@ -66,6 +66,8 @@ final class ByheartUITests: XCTestCase {
         XCTAssertLessThan(suggestion.frame.maxY, app.keyboards.firstMatch.frame.minY, "The keyboard covers the suggestions")
         suggestion.tap()
         XCTAssertTrue(app.buttons["Remove tag simplicity"].waitForExistence(timeout: 5))
+        write("calm,", in: "tag-input")
+        XCTAssertTrue(app.buttons["Remove tag calm"].waitForExistence(timeout: 5), "The comma did not finish the tag")
         app.buttons["save"].tap()
         XCTAssertTrue(app.staticTexts["You already saved this quote"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
@@ -136,8 +138,22 @@ final class ByheartUITests: XCTestCase {
     }
 
     private func hold(_ text: String) {
-        row(text).press(forDuration: 1)
-        XCTAssertTrue(app.buttons["Edit"].waitForExistence(timeout: 5), "Press and hold did not open the menu")
+        openMenu(of: row(text), showing: "Edit")
+    }
+
+    /// When the test Mac freezes for a moment, a long press can count as a tap, which opens the quote.
+    /// Only then this goes back and presses once more. A press that does nothing still fails.
+    private func openMenu(of element: XCUIElement, showing label: String) {
+        let item = app.buttons[label], back = app.buttons["Back"].firstMatch
+        element.press(forDuration: 1.2)
+        if item.waitForExistence(timeout: 5), !back.exists { return }
+        snap("long-press-again")
+        XCTAssertTrue(back.exists, "Press and hold did not open the menu")
+        back.tap()
+        XCTAssertTrue(element.waitForExistence(timeout: 5))
+        element.press(forDuration: 1.2)
+        XCTAssertTrue(item.waitForExistence(timeout: 5), "Press and hold did not open the menu")
+        XCTAssertFalse(back.exists, "Press and hold opened the quote twice")
     }
 
     /// A tap in the middle of a switch lands on its label, which does nothing.
@@ -220,8 +236,7 @@ final class ByheartUITests: XCTestCase {
         waitForCount("2 of 8 quotes")
         app.buttons["Clear"].tap()
         waitForCount("8 quotes")
-        card.press(forDuration: 1.2)
-        XCTAssertTrue(app.buttons["Edit"].waitForExistence(timeout: 5))
+        openMenu(of: card, showing: "Edit")
         sleep(1)
         snap("daily-menu")
         app.buttons["Copy"].firstMatch.tap()
@@ -299,8 +314,7 @@ final class ByheartUITests: XCTestCase {
         let card = app.buttons["daily-quote"]
         XCTAssertTrue(card.waitForExistence(timeout: 10))
         snap("new-empty")
-        card.press(forDuration: 1.2)
-        XCTAssertTrue(app.buttons["Choose topics"].waitForExistence(timeout: 5))
+        openMenu(of: card, showing: "Choose topics")
         sleep(1)
         snap("new-menu")
         app.buttons["Copy"].firstMatch.tap()
@@ -407,8 +421,7 @@ final class ByheartUITests: XCTestCase {
             app.launchArguments = arguments
             app.launch()
             XCTAssertTrue(card.waitForExistence(timeout: 10))
-            card.press(forDuration: 1.2)
-            XCTAssertTrue(app.buttons["Share"].waitForExistence(timeout: 5))
+            openMenu(of: card, showing: "Share")
             app.buttons["Share"].tap()
             XCTAssertTrue(picture.waitForExistence(timeout: 10))
             XCTAssertTrue(picture.label.contains(words), picture.label)
@@ -417,8 +430,7 @@ final class ByheartUITests: XCTestCase {
             app.buttons["Close"].tap()
             XCTAssertTrue(picture.waitForNonExistence(timeout: 5))
         }
-        rows.firstMatch.press(forDuration: 1.2)
-        XCTAssertTrue(app.buttons["Share"].waitForExistence(timeout: 5))
+        openMenu(of: rows.firstMatch, showing: "Share")
         app.buttons["Share"].tap()
         XCTAssertTrue(picture.waitForExistence(timeout: 10))
         XCTAssertTrue(picture.label.contains("a short space of time"), picture.label)

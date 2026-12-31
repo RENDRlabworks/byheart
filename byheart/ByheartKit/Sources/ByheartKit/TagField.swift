@@ -11,6 +11,8 @@ struct TagField: View {
     let focus: FocusState<Bool>.Binding
 
     private var isFocused: Bool { focus.wrappedValue }
+    /// Tags that already have their comma, and the one still being typed.
+    private var entry: (finished: [String], rest: String) { TagName.split(typed) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -22,7 +24,7 @@ struct TagField: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel("Remove tag \(name)")
                 }
-                TextField("Tags", text: Binding(get: { typed }, set: { accept($0) }), prompt: Text(tags.isEmpty ? "Add tags" : "Add another").foregroundStyle(palette.textMuted))
+                TextField("Tags", text: $typed, prompt: Text(tags.isEmpty ? "Add tags" : "Add another").foregroundStyle(palette.textMuted))
                     .focused(focus)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
@@ -30,7 +32,7 @@ struct TagField: View {
                     .frame(minWidth: 120)
                     .onSubmit {
                         guard !typed.isEmpty else { return }
-                        commit(typed)
+                        commit(entry.rest)
                         focus.wrappedValue = true
                     }
                     .accessibilityIdentifier("tag-input")
@@ -39,12 +41,22 @@ struct TagField: View {
 
             suggestions
         }
+        // A comma finishes a tag. Changing the text while letters are still arriving can lose them, so this waits for a pause.
+        .task(id: typed) {
+            guard typed.contains(",") else { return }
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled else { return }
+            let (finished, rest) = entry
+            add(finished)
+            typed = rest
+        }
     }
 
     @ViewBuilder
     private var suggestions: some View {
+        let (finished, typed) = entry
         let isBlank = TagName.clean(typed).isEmpty
-        let names = TagName.suggestions(for: typed, from: choices.map(\.name), excluding: tags, limit: isBlank ? 8 : 5)
+        let names = TagName.suggestions(for: typed, from: choices.map(\.name), excluding: tags + finished, limit: isBlank ? 8 : 5)
         if isBlank {
             if isFocused, !names.isEmpty {
                 FlowLayout(spacing: 6) {
@@ -86,15 +98,8 @@ struct TagField: View {
         .accessibilityIdentifier("suggest-\(name)")
     }
 
-    /// A comma finishes a tag. This happens as the text arrives, so letters typed right after it are kept.
-    private func accept(_ text: String) {
-        let (finished, rest) = TagName.split(text)
-        add(finished)
-        typed = rest
-    }
-
     private func commit(_ name: String) {
-        add([name])
+        add(entry.finished + [name])
         typed = ""
     }
 
@@ -106,13 +111,13 @@ struct TagField: View {
     }
 
     private func isTaken(_ name: String) -> Bool {
-        (choices.map(\.name) + tags).contains { TagName.key($0) == TagName.key(name) }
+        (choices.map(\.name) + tags + entry.finished).contains { TagName.key($0) == TagName.key(name) }
     }
 
     /// New tags already show the colour they will be given on save.
     private func color(of name: String) -> String {
         var used = choices.map(\.hex)
-        for candidate in tags + [name] {
+        for candidate in tags + entry.finished + [name] {
             if let known = choices.first(where: { TagName.key($0.name) == TagName.key(candidate) }) {
                 if TagName.key(candidate) == TagName.key(name) { return known.hex }
                 continue
