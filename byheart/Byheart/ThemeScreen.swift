@@ -37,10 +37,10 @@ struct ThemeScreen: View {
                             ThemeCard(theme: theme, selected: selection == theme)
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel(Text(theme.rawValue.capitalized))
+                        .accessibilityLabel(Text(theme.name))
                         .accessibilityValue(theme.palette.scheme == .dark ? "Dark" : "Light")
                         .accessibilityAddTraits(selection == theme ? .isSelected : [])
-                        .accessibilityIdentifier("theme-\(theme.rawValue)")
+                        .accessibilityIdentifier("theme-\(theme)")
                     }
                 }
             }
@@ -70,7 +70,7 @@ private struct ThemeCard: View {
         let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
         VStack(spacing: 0) {
             HStack(spacing: 4) {
-                Text(theme.rawValue.capitalized).font(.geist(18, .semibold))
+                Text(theme.name).font(.geist(18, .semibold))
                     .lineLimit(1).minimumScaleFactor(0.75)
                 Spacer(minLength: 0)
                 if selected {

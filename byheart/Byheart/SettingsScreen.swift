@@ -24,7 +24,7 @@ struct SettingsScreen: View {
         ScrollView {
             VStack(spacing: 24) {
                 section("Appearance") {
-                    link("Theme", theme.rawValue.capitalized, to: .themes)
+                    link("Theme", theme.name, to: .themes)
                 }
                 section("Quote of the day") {
                     toggle("Show in library", isOn: $showsDaily).accessibilityIdentifier("daily-shown")

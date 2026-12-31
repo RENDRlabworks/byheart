@@ -105,7 +105,7 @@ final class PictureTests: XCTestCase {
                     let color = color.resolve(in: environment)
                     return 0.2126 * Double(color.linearRed) + 0.7152 * Double(color.linearGreen) + 0.0722 * Double(color.linearBlue) + 0.05
                 }
-                XCTAssertGreaterThan(max(light[0], light[1]) / min(light[0], light[1]), 4.5, "\(theme.rawValue), \(scheme)")
+                XCTAssertGreaterThan(max(light[0], light[1]) / min(light[0], light[1]), 4.5, "\(theme.name), \(scheme)")
             }
         }
     }
@@ -145,7 +145,7 @@ final class PictureTests: XCTestCase {
     }
 
     func testThePictureShowsEverythingInTheColorsOfTheTheme() throws {
-        for (theme, scheme) in [(ByheartTheme.system, ColorScheme.light), (.system, .dark), (.ember, .light), (.tide, .dark)] {
+        for (theme, scheme) in [(ByheartTheme.system, ColorScheme.light), (.system, .dark), (.inferno, .light), (.lighthouse, .dark)] {
             let palette = theme.palette
             var environment = EnvironmentValues()
             environment.colorScheme = palette.scheme ?? scheme
@@ -157,7 +157,7 @@ final class PictureTests: XCTestCase {
             for shape in PictureShape.allCases {
                 let picture = QuotePicture(boat, shape: shape, palette: palette, scheme: scheme)
                 XCTAssertFalse(picture.isCut)
-                let pixels = try Pixels(picture.image), name = "\(theme.rawValue), \(scheme), \(shape)"
+                let pixels = try Pixels(picture.image), name = "\(theme.name), \(scheme), \(shape)"
                 XCTAssertEqual([pixels.width, pixels.height], [1080, shape == .square ? 1080 : 1920])
                 XCTAssertEqual(picture.image.size, CGSize(width: 360, height: shape.height))
                 XCTAssertEqual(pixels.count(canvas, in: CGRect(x: 0, y: 0, width: 360, height: 20)), 64800, "\(name): the edge is not \(canvas)")
@@ -190,7 +190,7 @@ final class PictureTests: XCTestCase {
         func png(_ theme: ByheartTheme) -> Data? {
             QuotePicture(poem, shape: .square, palette: theme.palette, scheme: .dark).image.pngData()
         }
-        XCTAssertEqual(png(.ember), png(.ember))
-        XCTAssertNotEqual(png(.ember), png(.moss))
+        XCTAssertEqual(png(.inferno), png(.inferno))
+        XCTAssertNotEqual(png(.inferno), png(.walden))
     }
 }

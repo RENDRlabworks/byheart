@@ -3,8 +3,8 @@ import XCTest
 
 final class ThemeArtTests: XCTestCase {
     private let all: [(name: String, art: ThemeArt)] = [
-        ("ember", .ember), ("tide", .tide), ("moss", .moss), ("clay", .clay), ("dusk", .dusk),
-        ("fern", .fern), ("cherry", .cherry), ("saffron", .saffron), ("abyss", .abyss), ("bloom", .bloom),
+        ("inferno", .inferno), ("lighthouse", .lighthouse), ("walden", .walden), ("verona", .verona), ("midsummer", .midsummer),
+        ("arden", .arden), ("scarlet", .scarlet), ("eldorado", .eldorado), ("nautilus", .nautilus), ("wonderland", .wonderland),
     ]
     /// As on an iPhone 17 Pro, and as wide as with very large text.
     private let widths = [179.0, 370.0]
@@ -103,8 +103,8 @@ final class ThemeArtTests: XCTestCase {
     }
 
     func testACardWithoutRoomStaysEmpty() {
-        XCTAssertEqual(ThemeArt.cherry.dots(width: 0, height: 80), [])
-        XCTAssertEqual(ThemeArt.cherry.dots(width: 179, height: 5), [])
-        XCTAssertEqual(ThemeArt.cherry.dots(width: -4, height: -4), [])
+        XCTAssertEqual(ThemeArt.scarlet.dots(width: 0, height: 80), [])
+        XCTAssertEqual(ThemeArt.scarlet.dots(width: 179, height: 5), [])
+        XCTAssertEqual(ThemeArt.scarlet.dots(width: -4, height: -4), [])
     }
 }
