@@ -6,13 +6,14 @@ Requires iOS 18 or later. For a native preview without installing Xcode, use [Te
 
 ## Themes
 
-Open Settings, then Theme. Choose Cinder, Saltwater, Firefly, Fresco, Nocturne, Glasshouse, Velvet, Solstice, Undertow or Daydream to apply it immediately. System follows your iPhone’s appearance and is the default. The app and share extension remember the choice on this device. Changing it leaves quotes and tag colours alone.
+Open Settings, then Theme. Choose Cinder, Saltwater, Firefly, Fresco, Nocturne, Glasshouse, Velvet, Solstice, Undertow or Daydream to apply it immediately. System follows your iPhone’s appearance and is the default. The app, its widget and the share extension remember the choice on this device. Changing it leaves quotes and tag colours alone.
 
 ## Settings and safekeeping
 
 The gear in the library toolbar opens Settings: theme, quote of the day, export and import, Recently Deleted, help and the version.
 
 - **Quote of the day** shows at the top of the library and, if you turn it on, as a daily notification. It comes from Byheart's own collection, from your library, or from both in turn. Every quote gets a turn before any repeats. The next 30 are always waiting, so opening the app once a month keeps the notifications coming.
+- **Widgets** show the quote of the day on the Home Screen in three sizes, and on the Lock Screen above or below the clock, in the colours of your theme. Tap one to open its quote. Settings, then Widgets shows how to add them.
 - **New quotes** have two buttons on the card: one shows another, the other adds the quote to your library with its topics as tags. In your library, the card has a star for your favorites instead. Pick the topics you like in Settings.
 - **Voice:** tap the button in the quote box and say the quote. The dots follow your voice. Speech becomes text on the iPhone when iOS supports that for your language, and otherwise on Apple's servers. No recording is kept. The share sheet has no voice button, because iOS gives extensions no microphone.
 - **Recently Deleted** keeps a deleted quote for 30 days. Exports leave these out, and importing a file puts back any that are in it.
@@ -34,12 +35,13 @@ iCloud needs a paid Apple Developer account. To use other identifiers, change `B
 
 - `ByheartKit/Sources/ByheartCore` is plain Swift: search and highlighting, label colours, duplicate matching, backup files, and reading what Books and Safari share.
 - `ByheartKit/Sources/ByheartKit` has the SwiftData models, `Library` (every change goes through it), the shared theme palettes, and the quote form both targets show.
-- `Byheart` is the app. `ByheartShare` is the share extension.
+- `Byheart` is the app, `ByheartShare` the share extension and `ByheartWidget` the widget.
 
-Three things worth knowing before changing anything:
+Four things worth knowing before changing anything:
 
 - **Only the app syncs.** The extension writes to the shared store and the app uploads it, either when opened or in a background refresh that iOS schedules. Two processes syncing one store conflict with each other ([TN3164](https://developer.apple.com/documentation/technotes/tn3164-debugging-the-synchronization-of-nspersistentcloudkitcontainer)).
 - **Tags can arrive twice.** CloudKit allows no unique constraints, so two offline phones can both create the same tag. `Library.mergeRepeatedTags` folds them together.
+- **The widget never opens the library.** iOS stops an extension that still holds a shared database when it goes to sleep. The app leaves the coming 30 quotes in the shared settings instead (`DailyPages`) and asks iOS to draw the widget again when they or the theme change.
 - **Tag membership is read from `Quote.tags`,** never from `Tag.quotes`, which can lag after the extension saves.
 
 ## The collection of new quotes

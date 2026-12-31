@@ -64,6 +64,16 @@ final class ThemeArtTests: XCTestCase {
         }
     }
 
+    /// Parts of a high sheet can lie far below its lower edge.
+    func testASheetCanBeHigh() {
+        for (name, art) in all {
+            for height in stride(from: 150.0, through: 420, by: 30) {
+                let dots = art.dots(width: 338, height: height, pitch: 4)
+                XCTAssertTrue(!dots.isEmpty && dots.allSatisfy { $0.y >= 0 && $0.y <= height }, "\(name) at \(height)")
+            }
+        }
+    }
+
     func testNothingTouchesTheTitle() {
         for (name, art) in all {
             for width in widths {

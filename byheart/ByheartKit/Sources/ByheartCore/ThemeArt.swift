@@ -78,7 +78,9 @@ public struct ThemeArt: Sendable {
             let light = 1 + 0.55 * sin(2 * .pi * (1.1 * place - 0.9 * across + glow))
             let weight = light * (0.35 + 0.65 * min(1, min(place, 1 - place) / 0.12)) / Double(Self.threads)
             let reach = 7.0
-            for near in max(0, Int((row - reach).rounded(.up)))..<max(0, min(rows, Int((row + reach).rounded(.up)))) {
+            // Near the edge of a high sheet, a thread can lie far below the last row.
+            let start = max(0, Int((row - reach).rounded(.up))), end = max(start, min(rows, Int((row + reach).rounded(.up))))
+            for near in start..<end {
                 let distance = abs(Double(near) - row), halo = 1 - distance / reach
                 let tone = weight * (0.8 * max(0, 1 - distance / 1.2) + 0.13 * halo * halo)
                 if accent.contains(place) { second[near] += tone } else { first[near] += tone }

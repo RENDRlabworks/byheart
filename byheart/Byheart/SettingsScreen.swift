@@ -33,6 +33,7 @@ struct SettingsScreen: View {
                     toggle("Daily notification", isOn: $notifies).accessibilityIdentifier("daily-notifies")
                     if notifies { timePicker }
                     if isRefused { refusal }
+                    link("Widgets", "", to: .widgets)
                 }
                 section("Library") {
                     link("Export and import", lastExportLabel, to: .transfer)

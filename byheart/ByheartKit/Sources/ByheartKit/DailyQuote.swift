@@ -3,8 +3,9 @@ import Foundation
 import Observation
 import SwiftData
 import UserNotifications
+import WidgetKit
 
-/// The quote of the day, in the library and as a notification. Both read the same plan, so they always agree.
+/// The quote of the day, in the library, as a notification and as a widget. All of them read the same plan, so they always agree.
 @MainActor
 @Observable
 public final class DailyQuote {
@@ -15,9 +16,14 @@ public final class DailyQuote {
     public static let planKey = "byheartDailyPlan"
     public static let sourceKey = "byheartDailySource"
     public static let topicsKey = "byheartDailyTopics"
+    public static let pagesKey = "byheartDailyPages"
     public static let defaultMinutes = 8 * 60
     /// What a notification carries, so tapping it can open the quote.
     public nonisolated static let quoteKey = "quote"
+    /// What iOS knows the widget by. Changing it would remove the widget from everyone's Home Screen.
+    public nonisolated static let widgetKind = "DailyQuote"
+    /// More than the largest widget can show.
+    private static let widgetText = 700
     /// iOS keeps at most 64 waiting notifications. Opening the app fills these up again.
     static let daysAhead = 30
 
@@ -25,10 +31,19 @@ public final class DailyQuote {
     /// The quotes to discover. A newer collection can take its place while the app runs.
     public var catalog: Catalog
     private let defaults: UserDefaults
+    private let pagesChanged: @MainActor () -> Void
 
-    public init(defaults: UserDefaults? = nil, catalog: Catalog = Catalog()) {
+    public init(
+        defaults: UserDefaults? = nil, catalog: Catalog = Catalog(), pagesChanged: @escaping @MainActor () -> Void = DailyQuote.reloadWidget
+    ) {
         self.defaults = defaults ?? ByheartTheme.defaults
         self.catalog = catalog
+        self.pagesChanged = pagesChanged
+    }
+
+    /// Has the widget drawn again, after a change to its quotes or colours.
+    public static func reloadWidget() {
+        WidgetCenter.shared.reloadTimelines(ofKind: widgetKind)
     }
 
     public var source: DailySource {
@@ -52,7 +67,25 @@ public final class DailyQuote {
         }
         plan.refresh(pools: pools, remembering: quotes.map(\.uuid) + catalog.quotes.map(\.id), from: day, days: Self.daysAhead)
         save(plan)
+        leavePages(for: plan, from: day, texts: texts(quotes))
         if today != plan.picks[day] { today = plan.picks[day] }
+    }
+
+    /// Writes out the coming quotes for the widget.
+    private func leavePages(for plan: DailyPlan, from day: Int, texts: [UUID: DailyPage]) {
+        let pages = DailyPages(firstDay: day, pages: (day..<day + Self.daysAhead).compactMap { plan.picks[$0].flatMap { texts[$0] } }.map {
+            DailyPage(id: $0.id, text: String($0.text.prefix(Self.widgetText)), author: $0.author, source: $0.source)
+        })
+        guard pages != DailyPages.saved(in: defaults), let data = try? JSONEncoder().encode(pages) else { return }
+        defaults.set(data, forKey: Self.pagesKey)
+        pagesChanged()
+    }
+
+    /// Everything that can be a quote of the day. A saved quote may have been edited, so it comes before the original.
+    private func texts(_ quotes: [Quote]) -> [UUID: DailyPage] {
+        let saved = quotes.map { DailyPage(id: $0.uuid, text: $0.text, author: $0.author, source: $0.source) }
+        let new = catalog.quotes.map { DailyPage(id: $0.id, text: $0.text, author: $0.author, source: $0.source) }
+        return Dictionary((saved + new).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     }
 
     /// Swaps today's quote for another.
@@ -72,15 +105,14 @@ public final class DailyQuote {
 
     func requests(_ context: ModelContext, now: Date) -> [UNNotificationRequest] {
         guard defaults.bool(forKey: Self.notifiesKey), let quotes = try? context.fetch(Library.newestFirst) else { return [] }
-        let saved = Dictionary(quotes.map { ($0.uuid, QuoteDraft(text: $0.text, author: $0.author).shareText) }, uniquingKeysWith: { first, _ in first })
-        let new = Dictionary(catalog.quotes.map { ($0.id, QuoteDraft(text: $0.text, author: $0.author).shareText) }, uniquingKeysWith: { first, _ in first })
+        let texts = texts(quotes)
         let minutes = defaults.object(forKey: Self.minutesKey) as? Int ?? Self.defaultMinutes
         let calendar = DailyPlan.calendar()
         return plan.picks.sorted { $0.key < $1.key }.compactMap { day, id in
-            guard let text = saved[id] ?? new[id], let date = DailyPlan.date(of: day, minutes: minutes, in: calendar), date > now else { return nil }
+            guard let page = texts[id], let date = DailyPlan.date(of: day, minutes: minutes, in: calendar), date > now else { return nil }
             let content = UNMutableNotificationContent()
             content.title = "Quote of the day"
-            content.body = text
+            content.body = QuoteDraft(text: page.text, author: page.author).shareText
             content.sound = .default
             content.userInfo = [Self.quoteKey: id.uuidString]
             let moment = calendar.dateComponents([.calendar, .year, .month, .day, .hour, .minute], from: date)
@@ -102,5 +134,12 @@ public final class DailyQuote {
     /// Shows the system's question the first time, and answers for itself after that.
     public nonisolated static func askToNotify() async -> Bool {
         (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) ?? false
+    }
+}
+
+public extension DailyPages {
+    /// What the app left for the widget. Nil before the app was opened for the first time.
+    @MainActor static func saved(in defaults: UserDefaults = ByheartTheme.defaults) -> DailyPages? {
+        defaults.data(forKey: DailyQuote.pagesKey).flatMap { try? JSONDecoder().decode(DailyPages.self, from: $0) }
     }
 }

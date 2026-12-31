@@ -40,6 +40,7 @@ struct ByheartApp: App {
             .environment(\.byheartPalette, palette)
             .preferredColorScheme(palette.scheme)
             .tint(palette.tint)
+            .onChange(of: theme) { DailyQuote.reloadWidget() }
         }
         #if !BYHEART_LOCAL_PREVIEW
         .onChange(of: scenePhase) { _, phase in

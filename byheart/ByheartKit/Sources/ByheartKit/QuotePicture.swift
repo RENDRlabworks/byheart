@@ -135,7 +135,7 @@ struct PictureWords {
     }
 
     /// The size at which the longest word still fits on a line, and the longest line of a poem too.
-    private static func largestSize(for text: String, isPoem: Bool, width: CGFloat) -> CGFloat {
+    static func largestSize(for text: String, isPoem: Bool, width: CGFloat) -> CGFloat {
         func size(for parts: [String], from start: CGFloat, to end: CGFloat) -> CGFloat {
             let widest = parts.max { PictureText.width(of: $0, .fraunces, size: largest) < PictureText.width(of: $1, .fraunces, size: largest) } ?? ""
             var size = start
@@ -154,11 +154,11 @@ struct PictureWords {
     }
 }
 
-/// A few lines of text in a fixed place. The lines are broken here and not by the system, so that they can be
+/// A few lines of text in a fixed place, for pictures and widgets. The lines are broken here and not by the system, so that they can be
 /// equally long, and so that the last line of a quote can be in italics.
 @MainActor
 struct PictureText {
-    enum Face { case geist, fraunces }
+    enum Face { case geist, medium, fraunces }
 
     let lines: [String]
     let size: CGFloat
@@ -198,7 +198,7 @@ struct PictureText {
         self.isLastItalic = isLastItalic
         self.face = face
         let widths = lines.enumerated().map { Self.width(of: $1, face, size: size, isItalic: isLastItalic && $0 == lines.count - 1) }
-        step = face == .geist ? size * 1.4 : Self.step(size)
+        step = face == .fraunces ? Self.step(size) : size * 1.4
         let height = Self.font(face, size).capHeight + CGFloat(lines.count - 1) * step
         frame = CGRect(x: 0, y: 0, width: widths.max() ?? 0, height: height)
     }
@@ -208,6 +208,13 @@ struct PictureText {
         copy.frame.origin = place
         return copy
     }
+
+    /// The name of the font for this line.
+    func fontName(ofLine index: Int) -> String {
+        Self.fontName(face, isItalic: isLastItalic && index == lines.count - 1)
+    }
+
+    var tracking: CGFloat { Self.tracking(face, size) }
 
     func draw(in color: UIColor, _ context: CGContext) {
         context.saveGState()
@@ -264,22 +271,26 @@ struct PictureText {
     private static func styled(_ line: String, _ face: Face, _ size: CGFloat, isItalic: Bool = false) -> NSAttributedString {
         NSAttributedString(string: line, attributes: [
             .font: font(face, size, isItalic: isItalic),
-            // Large words look better a little closer together.
-            .kern: face == .geist ? 0 : size * mix(size, small: 0, large: -0.025),
+            .kern: tracking(face, size),
             NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String): true,
         ])
     }
 
+    /// Large words of a quote look better a little closer together.
+    private static func tracking(_ face: Face, _ size: CGFloat) -> CGFloat {
+        face == .fraunces ? size * mix(size, small: 0, large: -0.025) : 0
+    }
+
     private static func font(_ face: Face, _ size: CGFloat, isItalic: Bool = false) -> UIFont {
-        let name: String
-        switch face {
-        case .geist:
-            Geist.register()
-            name = Geist.regular.rawValue
-        case .fraunces:
-            Fraunces.register()
-            name = (isItalic ? Fraunces.italic : .regular).rawValue
+        UIFont(name: fontName(face, isItalic: isItalic), size: size) ?? .systemFont(ofSize: size)
+    }
+
+    private static func fontName(_ face: Face, isItalic: Bool) -> String {
+        if face == .fraunces { Fraunces.register() } else { Geist.register() }
+        return switch face {
+        case .geist: Geist.regular.rawValue
+        case .medium: Geist.medium.rawValue
+        case .fraunces: (isItalic ? Fraunces.italic : .regular).rawValue
         }
-        return UIFont(name: name, size: size) ?? .systemFont(ofSize: size)
     }
 }
