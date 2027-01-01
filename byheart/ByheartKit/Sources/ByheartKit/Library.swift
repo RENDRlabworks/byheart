@@ -232,6 +232,11 @@ public struct Library {
 
     /// Writes to disk straight away, or puts everything back when that fails.
     private func saving<Result>(_ change: () throws -> Result) throws -> Result {
+        #if DEBUG
+        try Self.checkRoom()
+        #else
+        try Self.askForRoom()
+        #endif
         do {
             let result = try change()
             #if DEBUG
@@ -244,15 +249,23 @@ public struct Library {
             #if DEBUG
             Self.undo(context)
             #else
-            Self.putBack(context)
+            Self.goBack(context)
             #endif
             throw error
         }
     }
 
+    /// Fails on a full disk, before anything is changed. There, a save that fails is the end of it:
+    /// iOS cannot open the store again, not even to read, and the next look at a quote ends the app.
+    static func askForRoom(_ bytes: Int = 1_000_000, in folder: URL = .temporaryDirectory) throws {
+        let file = folder.appending(path: "room")
+        defer { try? FileManager.default.removeItem(at: file) }
+        try Data(count: bytes).write(to: file)
+    }
+
     /// A rollback alone is not enough. Until they are read again, quotes and tags keep what was not saved,
     /// and looking at a quote that was never stored ends the app. Reading them once still leaves some of it.
-    private static func putBack(_ context: ModelContext) {
+    private static func goBack(_ context: ModelContext) {
         context.rollback()
         for _ in 1...2 {
             _ = try? context.fetch(FetchDescriptor<Quote>())
@@ -264,8 +277,9 @@ public struct Library {
     /// Lets tests have a save turned down.
     public static var save: (ModelContext) throws -> Void = { try $0.save() }
 
-    // Temporary, to compare the ways back on a disk that is really full.
-    public static var undo: @MainActor (ModelContext) -> Void = putBack
+    // Temporary, to try the check on a disk that is really full.
+    static var checkRoom: @MainActor () throws -> Void = { try askForRoom() }
+    static var undo: @MainActor (ModelContext) -> Void = goBack
     #endif
 }
 

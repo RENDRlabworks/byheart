@@ -86,6 +86,13 @@ jobs:
           set -o pipefail
           xcodebuild test-without-building $XCODE -destination "$OLD" -only-testing:ByheartTests -skip-testing:ByheartTests/SaveProbe \
             2>&1 | tee "$RUNNER_TEMP/out/unit.log" | grep -E "$SHOW"
+      - name: Build the way TestFlight does
+        if: success() || failure()
+        timeout-minutes: 10
+        run: |
+          set -o pipefail
+          xcodebuild build $XCODE -configuration Release -destination "generic/platform=iOS Simulator" \
+            2>&1 | tee "$RUNNER_TEMP/out/release.log" | grep -E "$SHOW"
       - name: Collect crash reports
         if: always()
         run: find ~/Library/Logs/DiagnosticReports -name "xctest*.ips" -exec cp {} "$RUNNER_TEMP/out/" \; || true
