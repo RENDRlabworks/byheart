@@ -7,14 +7,17 @@ public enum TextFold {
     /// Swaps curly quotes, long dashes and non-breaking spaces for their plain keyboard versions.
     /// Every swap is one UTF-16 unit for one, so offsets into the result also fit the original.
     public static func straighten(_ string: String) -> String {
-        guard string.unicodeScalars.contains(where: { plain[$0] != nil }) else { return string }
+        guard string.unicodeScalars.contains(where: { plainVersion(of: $0) != nil }) else { return string }
         var scalars = String.UnicodeScalarView()
-        for scalar in string.unicodeScalars { scalars.append(plain[scalar] ?? scalar) }
+        for scalar in string.unicodeScalars { scalars.append(plainVersion(of: scalar) ?? scalar) }
         return String(scalars)
     }
 
     public static func fold(_ string: String) -> String {
-        straighten(string)
+        let straight = straighten(string)
+        // Without accents only the capitals have to go, which is many times faster.
+        if straight.utf8.allSatisfy({ $0 < 0x80 }) { return straight.lowercased() }
+        return straight
             .folding(options: options, locale: nil)
             .precomposedStringWithCanonicalMapping
     }
@@ -28,6 +31,11 @@ public enum TextFold {
     /// Joins every run of spaces and line breaks into one space.
     public static func singleLine(_ string: String) -> String {
         string.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+
+    /// Everything that needs a swap comes from the non-breaking space up, so most letters skip the lookup.
+    private static func plainVersion(of scalar: Unicode.Scalar) -> Unicode.Scalar? {
+        scalar.value < 0xA0 ? nil : plain[scalar]
     }
 
     private static let plain: [Unicode.Scalar: Unicode.Scalar] = {

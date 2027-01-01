@@ -2,8 +2,10 @@ import XCTest
 @testable import ByheartCore
 
 final class SearchTests: XCTestCase {
-    private func matches(_ typed: String, text: String = "", author: String = "", source: String = "", tags: [String] = []) -> Bool {
-        SearchQuery(typed).matches(SearchText(text: text, author: author, source: source, tags: tags))
+    private func matches(
+        _ typed: String, text: String = "", author: String = "", source: String = "", page: String = "", note: String = "", tags: [String] = []
+    ) -> Bool {
+        SearchQuery(typed).matches(SearchText(text: text, author: author, source: source, page: page, note: note, tags: tags))
     }
 
     private func marked(_ typed: String, _ text: String) -> [String] {
@@ -16,6 +18,46 @@ final class SearchTests: XCTestCase {
         XCTAssertTrue(matches("fragm", source: "Fragments"))
         XCTAssertTrue(matches("change", tags: ["change"]))
         XCTAssertFalse(matches("ocean", text: "river", author: "Heraclitus", source: "Fragments", tags: ["change"]))
+    }
+
+    func testFindsWordsInTheNote() {
+        let note = "Read this for the Toast at Cl\u{E9}mence\u{2019}s wedding"
+        for typed in ["toast", "TOAST", "clemence's", "wedding toast", "toast austen", "austen toast"] {
+            XCTAssertTrue(matches(typed, author: "Jane Austen", note: note), typed)
+        }
+        XCTAssertFalse(matches("toast woolf", author: "Jane Austen", note: note))
+    }
+
+    func testFindsAPageByItsWholeNumber() {
+        for typed in ["42", "p. 42", "p.42", "p42", "P 42", "pg. 42", "pp. 42", "page 42", "Page\u{A0}42", "austen page 42", "page 42 austen"] {
+            XCTAssertTrue(matches(typed, author: "Jane Austen", page: "42"), typed)
+        }
+        for typed in ["4", "2", "142", "420", "p. 4", "page 4", "page 420", "page", "page 42 woolf", "woolf 42"] {
+            XCTAssertFalse(matches(typed, author: "Jane Austen", page: "42"), typed)
+        }
+    }
+
+    func testFindsPagesThatAreMoreThanANumber() {
+        let found = [
+            "Chapter 2": ["chapter 2", "chap", "2", "page 2"], "V.20": ["v.20", "20"], "xii": ["xii", "page xii"], "p. 42": ["page 42", "42"],
+            "42\u{2013}45": ["42", "45", "42-45", "pp. 42\u{2013}45"],
+        ]
+        for (page, searches) in found {
+            for typed in searches { XCTAssertTrue(matches(typed, page: page), "\(typed) did not find \(page)") }
+        }
+        for (typed, page) in [("chapter 2", "Chapter 20"), ("v.2", "V.20"), ("2", "V.20"), ("5", "42\u{2013}45")] {
+            XCTAssertFalse(matches(typed, page: page), "\(typed) found \(page)")
+        }
+    }
+
+    func testAPageInTheWordsIsFoundLikeAnyOther() {
+        XCTAssertTrue(matches("page 42", text: "He tore page 42 out of the book"))
+        XCTAssertTrue(matches("p. 42", note: "See also p. 42"))
+        XCTAssertTrue(matches("page turner", note: "A real page turner"))
+        XCTAssertTrue(matches("98", source: "1984"))
+        XCTAssertEqual(marked("p 42", "He put page 42 back"), ["42"])
+        XCTAssertEqual(marked("page turner", "A real page turner"), ["page", "turner"])
+        XCTAssertEqual(marked("p53", "The gene p53"), ["p53"])
     }
 
     func testIgnoresCaseAccentsAndCurlyPunctuation() {
@@ -94,14 +136,24 @@ final class SearchTests: XCTestCase {
         XCTAssertTrue(matches("hello", text: "\u{FF28}\u{FF45}\u{FF4C}\u{FF4C}\u{FF4F}"))
     }
 
-    func testTenThousandQuotesFilterWithinAFrameOrTwo() {
+    func testTextWithoutAccentsIsFoldedTheSameTheShortWay() {
+        let plain = String(String.UnicodeScalarView((0..<128).compactMap(Unicode.Scalar.init)))
+        XCTAssertEqual(TextFold.fold(plain), plain.folding(options: TextFold.options, locale: nil).precomposedStringWithCanonicalMapping)
+    }
+
+    func testTenThousandQuotesWithLongNotesFilterWithinAFrameOrTwo() {
         let words = "the unexamined life is not worth living and we suffer more in imagination than reality".split(separator: " ")
-        let library = (0..<10_000).map { index in
-            SearchText(text: (0..<50).map { String(words[(index * 7 + $0 * 3) % words.count]) }.joined(separator: " "),
-                       author: "Author \(index)", source: "Source", tags: ["life"])
+        func some(_ count: Int) -> [String] {
+            words.indices.map { index in (0..<count).map { String(words[(index + $0 * 3) % words.count]) }.joined(separator: " ") }
         }
-        let start = Date()
-        let query = SearchQuery("imagin 9999")
+        let texts = some(50), notes = some(200)
+        var start = Date()
+        let library = (0..<10_000).map { index in
+            SearchText(text: texts[index % words.count], author: "Author", source: "Source", page: "\(index)", note: notes[index % words.count], tags: ["life"])
+        }
+        print("10,000 quotes read in \(Int(Date().timeIntervalSince(start) * 1000)) ms")
+        start = Date()
+        let query = SearchQuery("imagin page 9999")
         XCTAssertEqual(library.filter(query.matches).count, 1)
         let elapsed = Date().timeIntervalSince(start)
         print("10,000 quotes filtered in \(Int(elapsed * 1000)) ms")

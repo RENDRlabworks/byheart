@@ -111,7 +111,9 @@ struct QuoteEntry: Identifiable {
         source = quote.source
         isFavorite = quote.isFavorite
         tags = quote.sortedTags.map { TagEntry($0) }
-        search = SearchText(text: quote.text, author: author, source: source, tags: tags.map(\.name))
+        search = SearchText(
+            text: quote.text, author: author, source: source, page: quote.page, note: quote.note, tags: tags.map(\.name)
+        )
     }
 }
 

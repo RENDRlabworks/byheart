@@ -722,6 +722,11 @@ final class ByheartUITests: XCTestCase {
         waitForCount("1 of 8 quotes")
         app.buttons["Clear search"].tap()
         waitForCount("8 quotes")
+        // One word is only in a note, and the number is only a page.
+        write("january page 1", in: "search-input")
+        waitForCount("1 of 8 quotes")
+        app.buttons["Clear search"].tap()
+        waitForCount("8 quotes")
         type("life seneca", into: field("search-input"))
         waitForCount("2 of 8 quotes")
         app.buttons["chip-life"].tap()
