@@ -39,11 +39,11 @@ public final class DailyQuote {
     public convenience init(
         defaults: UserDefaults? = nil, catalog: Catalog = Catalog(), pagesChanged: @escaping @MainActor () -> Void = DailyQuote.reloadWidget
     ) {
-        self.init(defaults: defaults, catalog: catalog, queue: SystemNotificationQueue(), pagesChanged: pagesChanged)
+        self.init(defaults: defaults, catalog: catalog, queue: SystemNotifications(), pagesChanged: pagesChanged)
     }
 
     init(
-        defaults: UserDefaults? = nil, catalog: Catalog = Catalog(), queue: any NotificationQueue,
+        defaults: UserDefaults? = nil, catalog: Catalog = Catalog(), queue: any WaitingNotifications,
         pagesChanged: @escaping @MainActor () -> Void = DailyQuote.reloadWidget
     ) {
         self.defaults = defaults ?? ByheartTheme.defaults

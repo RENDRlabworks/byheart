@@ -4,7 +4,7 @@ import UserNotifications
 
 /// Where notifications wait for their time. iOS keeps one for the whole app, so every kind of notification shares it.
 @MainActor
-protocol NotificationQueue {
+protocol WaitingNotifications {
     /// The identifiers of everything that waits, whatever put it there.
     func waiting() async -> [String]
     /// Takes the place of one with the same identifier.
@@ -20,11 +20,11 @@ final class NotificationSchedule {
     private(set) var isIncomplete = false
     /// How the identifiers of this kind start. No other kind may use the same.
     private let prefix: String
-    private let queue: any NotificationQueue
+    private let queue: any WaitingNotifications
     @ObservationIgnored private var next: [UNNotificationRequest]?
     @ObservationIgnored private var work: Task<Void, Never>?
 
-    init(prefix: String, queue: any NotificationQueue) {
+    init(prefix: String, queue: any WaitingNotifications) {
         self.prefix = prefix
         self.queue = queue
     }
@@ -63,7 +63,7 @@ final class NotificationSchedule {
 }
 
 /// The real one. iOS answers on a thread of its own, so the closures it calls must not belong to the main one.
-struct SystemNotificationQueue: NotificationQueue {
+struct SystemNotifications: WaitingNotifications {
     private var center: UNUserNotificationCenter { .current() }
 
     func waiting() async -> [String] {

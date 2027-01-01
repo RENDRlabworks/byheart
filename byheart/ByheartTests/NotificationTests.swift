@@ -6,7 +6,7 @@ import XCTest
 
 /// Stands in for the one queue that iOS keeps for the whole app.
 @MainActor
-private final class StandInQueue: NotificationQueue {
+private final class StandInQueue: WaitingNotifications {
     var requests: [String: UNNotificationRequest] = [:]
     var refused: Set<String> = []
     private var isBusy = false
