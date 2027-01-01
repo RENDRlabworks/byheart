@@ -61,6 +61,8 @@ public final class DailyQuote {
         if source != .library {
             // Someone who deleted a quote from here does not need to be offered it again.
             let deleted = (try? context.fetch(Library.recentlyDeleted)) ?? []
+            // Not today either. It goes to the back of the line, in case it is erased for good.
+            if let pick = plan.picks[day], deleted.contains(where: { $0.uuid == pick }) { plan.pass(on: day) }
             let topics = TopicPicks(rawValue: defaults.string(forKey: Self.topicsKey) ?? "").ids
             let saved = (quotes + deleted).map { (id: $0.uuid, text: $0.text) }
             pools.append(catalog.fresh(topics: topics, saved: saved, today: plan.picks[day]).map(\.id))
