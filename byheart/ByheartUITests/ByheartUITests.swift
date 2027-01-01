@@ -904,6 +904,11 @@ final class ByheartUITests: XCTestCase {
         snap("\(mode)-15-failed-list")
         openQuoteAndFailToChangeIt(works: 1)
         snap("\(mode)-16-failed-quote")
+
+        launch("-demo", "-demo-full")
+        let advice = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Free up some space'")).firstMatch
+        XCTAssertTrue(advice.waitForExistence(timeout: 10))
+        snap("\(mode)-17-full")
     }
 
     /// Changes the favorite until that is turned down, which is the first time or right after one that works.

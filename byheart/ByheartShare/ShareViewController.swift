@@ -53,8 +53,8 @@ private struct ShareScreen: View {
         case .failure(let error):
             VStack(alignment: .leading, spacing: 16) {
                 Notice(.danger, symbol: "exclamationmark.octagon") {
-                    Text("Byheart could not open your library, so this quote is not saved.").font(.geist(14, .semibold))
-                    Text(error.localizedDescription)
+                    Text(SaveFailure.text("Byheart could not open your library, so this quote is not saved.", error)).font(.geist(14, .semibold))
+                    if !SaveFailure.isOutOfSpace(error) { Text(error.localizedDescription) }
                 }
                 Button("Close", action: close).buttonStyle(PrimerButtonStyle(fillsWidth: true))
                 Spacer()

@@ -8,7 +8,7 @@ import SwiftUI
 /// add `-demo-backup-due` to see the reminder, `-demo-new` for a quote of the day that is not in the library,
 /// `-demo-long` for a ninth quote that is too long for a square picture, and `-demo-refusing` to have
 /// every other save turned down, so each change fails once and works when it is tried again. That also
-/// turns down every notification.
+/// turns down every notification. `-demo-full` acts as if the iPhone had no room left to open the library.
 enum DemoLibrary {
     static var isRequested: Bool { !Set(["-demo", "-demo-empty"]).isDisjoint(with: arguments) }
     private static var arguments: [String] { ProcessInfo.processInfo.arguments }
@@ -17,6 +17,7 @@ enum DemoLibrary {
     static func open() throws -> ModelContainer {
         let container = try arguments.contains("-demo-refusing") ? onDisk() : ByheartStore.open(.inMemory)
         resetSettings()
+        if arguments.contains("-demo-full") { throw CocoaError(.fileWriteOutOfSpace) }
         guard arguments.contains("-demo") else { return container }
         let library = Library(container.mainContext)
         let quotes = (arguments.contains("-demo-long") ? [long] : []) + Self.quotes

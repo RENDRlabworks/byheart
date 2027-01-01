@@ -16,6 +16,7 @@ public enum ByheartStore {
 
     /// Only the app syncs. Two processes mirroring one store conflict with each other (Apple TN3164),
     /// so the extension just writes and the app uploads its quotes the next time it runs.
+    @MainActor
     public static func open(_ role: Role) throws -> ModelContainer {
         let schema = Schema([Quote.self, Tag.self])
         let configuration = switch role {
@@ -26,7 +27,18 @@ public enum ByheartStore {
         case .inMemory:
             ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
         }
-        return try ModelContainer(for: schema, configurations: configuration)
+        return try open(schema, configuration)
+    }
+
+    /// SwiftData does not say why it could not open a library. When the iPhone is full, that is the reason to give.
+    @MainActor
+    static func open(_ schema: Schema, _ configuration: ModelConfiguration) throws -> ModelContainer {
+        do {
+            return try ModelContainer(for: schema, configurations: configuration)
+        } catch {
+            try Library.checkRoom()
+            throw error
+        }
     }
 
     private static func storeURL() throws -> URL {
