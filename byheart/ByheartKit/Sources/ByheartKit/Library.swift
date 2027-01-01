@@ -235,7 +235,6 @@ public struct Library {
         do {
             let result = try change()
             #if DEBUG
-            Self.before(context)
             try Self.save(context)
             #else
             try context.save()
@@ -245,9 +244,19 @@ public struct Library {
             #if DEBUG
             Self.undo(context)
             #else
-            context.rollback()
+            Self.putBack(context)
             #endif
             throw error
+        }
+    }
+
+    /// A rollback alone is not enough. Until they are read again, quotes and tags keep what was not saved,
+    /// and looking at a quote that was never stored ends the app. Reading them once still leaves some of it.
+    private static func putBack(_ context: ModelContext) {
+        context.rollback()
+        for _ in 1...2 {
+            _ = try? context.fetch(FetchDescriptor<Quote>())
+            _ = try? context.fetch(FetchDescriptor<Tag>())
         }
     }
 
@@ -255,22 +264,8 @@ public struct Library {
     /// Lets tests have a save turned down.
     public static var save: (ModelContext) throws -> Void = { try $0.save() }
 
-    // Temporary, to find out which part of the way back does the work.
-    public static var before: @MainActor (ModelContext) -> Void = look
-    public static var undo: @MainActor (ModelContext) -> Void = { context in
-        look(context)
-        context.rollback()
-        read(context)
-    }
-
-    public static func look(_ context: ModelContext) {
-        _ = (context.insertedModelsArray.count, context.changedModelsArray.count, context.deletedModelsArray.count)
-    }
-
-    public static func read(_ context: ModelContext) {
-        _ = try? context.fetch(FetchDescriptor<Quote>())
-        _ = try? context.fetch(FetchDescriptor<Tag>())
-    }
+    // Temporary, to compare the ways back on a disk that is really full.
+    public static var undo: @MainActor (ModelContext) -> Void = putBack
     #endif
 }
 

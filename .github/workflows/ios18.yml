@@ -1,4 +1,4 @@
-# Temporary. Runs the library tests once on the oldest iOS the app supports.
+# Temporary. Fills up a small disk, and runs the library tests on the oldest iOS the app supports.
 name: iOS 18
 
 on:
@@ -26,46 +26,69 @@ jobs:
       SHOW: "error:|Test [Cc]ase|Executed|\\*\\* |PROBE"
     steps:
       - uses: actions/checkout@v5
-      - name: Pick Xcode and the simulator
+      - name: Pick Xcode and the simulators
         run: |
           mkdir -p "$RUNNER_TEMP/out"
-          ls -d /Applications/Xcode*.app
           xcode=$(ls -d /Applications/Xcode_26*.app | grep -vi beta | sort -V | tail -1)
           sudo xcode-select -s "$xcode/Contents/Developer"
           xcodebuild -version
-          xcrun simctl list runtimes
-          runtime=$(xcrun simctl list runtimes -j | jq -r '[.runtimes[] | select(.isAvailable and (.name | startswith("iOS 18")))] | sort_by(.version) | first | .identifier')
-          id=$(xcrun simctl create "Old iPhone" "iPhone 16" "$runtime")
-          echo "Using $id with $runtime"
-          echo "PHONE=platform=iOS Simulator,id=$id" >> "$GITHUB_ENV"
-          xcrun simctl boot "$id" || true
-      - name: Split a line that Xcode 26.3 cannot compile
+          phone() {
+            runtime=$(xcrun simctl list runtimes -j | jq -r "[.runtimes[] | select(.isAvailable and (.name | startswith(\"iOS $2\")))] | sort_by(.version) | $3 | .identifier")
+            id=$(xcrun simctl create "$1 iPhone" "iPhone 16" "$runtime")
+            echo "$1 is $id with $runtime"
+            echo "$1=platform=iOS Simulator,id=$id" >> "$GITHUB_ENV"
+          }
+          phone OLD 18 first
+          phone NEW 26 last
+      - name: Make a small disk
         run: |
-          python3 - <<'E'
-          path = "Byheart/DemoLibrary.swift"
-          text = open(path).read()
-          old = "sound = Sound(level: 0.55 + 0.4 * sin(Double(beat) * 1.7), bands: (0..<39).map { 0.5 + 0.5 * sin(Double($0 * 5 + beat * 3)) })"
-          assert text.count(old) == 1
-          new = """let level: Double = 0.55 + 0.4 * sin(Double(beat) * 1.7)
-                      let bands = (0..<39).map { (band: Int) -> Double in
-                          let turn = Double(band * 5 + beat * 3)
-                          return 0.5 + 0.5 * sin(turn)
-                      }
-                      sound = Sound(level: level, bands: bands)"""
-          open(path, "w").write(text.replace(old, new))
-          E
+          full=/private/tmp/full
+          mkdir -p $full
+          fills_up() {
+            sudo chown "$(id -u)" $full
+            dd if=/dev/zero of=$full/x bs=64k 2>&1 | tee "$RUNNER_TEMP/out/dd.txt" || true
+            rm -f $full/x
+            grep -q "No space left" "$RUNNER_TEMP/out/dd.txt"
+          }
+          container=$(diskutil info -plist / | plutil -extract APFSContainerReference raw - || true)
+          if sudo diskutil apfs addVolume "$container" APFS Full -quota 30m -mountpoint $full && fills_up; then
+            echo "A volume with a quota"
+          else
+            sudo diskutil unmount force $full || true
+            hdiutil create -size 30m -fs APFS -volname Full "$RUNNER_TEMP/full.dmg"
+            sudo hdiutil attach "$RUNNER_TEMP/full.dmg" -mountpoint $full -nobrowse -owners on
+            fills_up
+            echo "A disk image"
+          fi
+          df -h $full
+          mount | grep $full
       - name: Build
         run: |
           set -o pipefail
-          xcodebuild build-for-testing $XCODE -destination "$PHONE" 2>&1 | tee "$RUNNER_TEMP/out/build.log" | grep -E "$SHOW"
-      - name: Library tests
+          xcodebuild build-for-testing $XCODE -destination "$OLD" 2>&1 | tee "$RUNNER_TEMP/out/build.log" | grep -E "$SHOW"
+      - name: A full disk on iOS 18
+        timeout-minutes: 15
         run: |
           set -o pipefail
-          xcodebuild test-without-building $XCODE -destination "$PHONE" -only-testing:ByheartTests \
+          xcodebuild test-without-building $XCODE -destination "$OLD" -only-testing:ByheartTests/SaveProbe \
+            2>&1 | tee "$RUNNER_TEMP/out/full18.log" | grep -E "$SHOW"
+      - name: A full disk on iOS 26
+        if: success() || failure()
+        timeout-minutes: 15
+        run: |
+          set -o pipefail
+          xcodebuild test-without-building $XCODE -destination "$NEW" -only-testing:ByheartTests/SaveProbe \
+            2>&1 | tee "$RUNNER_TEMP/out/full26.log" | grep -E "$SHOW"
+      - name: Library tests on iOS 18
+        if: success() || failure()
+        timeout-minutes: 15
+        run: |
+          set -o pipefail
+          xcodebuild test-without-building $XCODE -destination "$OLD" -only-testing:ByheartTests -skip-testing:ByheartTests/SaveProbe \
             2>&1 | tee "$RUNNER_TEMP/out/unit.log" | grep -E "$SHOW"
       - name: Collect crash reports
         if: always()
-        run: find ~/Library/Logs/DiagnosticReports -name "*.ips" -exec cp {} "$RUNNER_TEMP/out/" \; || true
+        run: find ~/Library/Logs/DiagnosticReports -name "xctest*.ips" -exec cp {} "$RUNNER_TEMP/out/" \; || true
       - uses: actions/upload-artifact@v5
         if: always()
         with:

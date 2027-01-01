@@ -104,7 +104,12 @@ final class DemoVoice: VoiceInput {
         var beat = 0
         while phase == .listening {
             heard = words.prefix(max(0, beat / 3 - 1)).joined(separator: " ")
-            sound = Sound(level: 0.55 + 0.4 * sin(Double(beat) * 1.7), bands: (0..<39).map { 0.5 + 0.5 * sin(Double($0 * 5 + beat * 3)) })
+            let bands = (0..<39).map { (band: Int) -> Double in
+                let turn = Double(band * 5 + beat * 3)
+                return 0.5 + 0.5 * sin(turn)
+            }
+            let level: Double = 0.55 + 0.4 * sin(Double(beat) * 1.7)
+            sound = Sound(level: level, bands: bands)
             beat += 1
             try await Task.sleep(for: .milliseconds(100))
             if isCancelled { throw CancellationError() }
