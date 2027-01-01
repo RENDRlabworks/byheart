@@ -566,6 +566,7 @@ final class ByheartUITests: XCTestCase {
         app.buttons["Share"].tap()
         XCTAssertTrue(picture.waitForExistence(timeout: 10))
         XCTAssertTrue(picture.label.contains("a short space of time"))
+        XCTAssertFalse(picture.label.contains("January"), "VoiceOver reads out the note")
         XCTAssertTrue(app.buttons["share-square"].isSelected)
         XCTAssertEqual(picture.frame.width, picture.frame.height, accuracy: 1)
         app.buttons["share-tall"].tap()
