@@ -60,10 +60,13 @@ private struct DailyContent: View {
     let turn: DailyTurn
 
     var body: some View {
-        let shape = WidgetShape(family)
+        let shape = WidgetShape(family), palette = turn.theme.palette
         DailyWidgetView(turn.page, shape, margins: margins)
-            .containerBackground(for: .widget) { DailyWidgetBackground(turn.page, shape, margins: margins) }
-            .environment(\.byheartPalette, turn.theme.palette)
+            .environment(\.byheartPalette, palette)
+            .containerBackground(for: .widget) {
+                // iOS draws this apart from the words, so the theme given to them does not reach it.
+                DailyWidgetBackground(turn.page, shape, margins: margins).environment(\.byheartPalette, palette)
+            }
             .widgetURL(turn.page?.link)
     }
 }
