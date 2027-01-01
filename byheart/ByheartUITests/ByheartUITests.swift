@@ -320,6 +320,8 @@ final class ByheartUITests: XCTestCase {
         snap("new-menu")
         app.buttons["Copy"].firstMatch.tap()
         XCTAssertTrue(app.buttons["Choose topics"].waitForNonExistence(timeout: 5))
+        // The simulator's clipboard can take several seconds, and its message would then cover the next one.
+        XCTAssertTrue(app.staticTexts["Copied"].waitForExistence(timeout: 15))
         app.buttons["daily-add"].tap()
         XCTAssertTrue(app.staticTexts["Added to your library"].waitForExistence(timeout: 5))
         waitForCount("1 quote")
