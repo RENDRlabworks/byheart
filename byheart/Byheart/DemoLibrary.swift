@@ -31,7 +31,7 @@ enum DemoLibrary {
         if arguments.contains("-demo-refusing") {
             Library.save = { context in
                 isRefusing.toggle()
-                if isRefusing { try context.saveOnFullDisk() } else { try context.save() }
+                if isRefusing { try context.failToSave() } else { try context.save() }
             }
             DailyQuote.isTurnedDown = true
         }
@@ -40,7 +40,7 @@ enum DemoLibrary {
 
     @MainActor private static var isRefusing = false
 
-    /// What is only in memory has no disk that can fill up.
+    /// A save in memory cannot be made to fail.
     private static func onDisk() throws -> ModelContainer {
         let file = URL.temporaryDirectory.appending(path: "\(UUID()).store")
         return try ModelContainer(for: Quote.self, Tag.self, configurations: ModelConfiguration(url: file, cloudKitDatabase: .none))

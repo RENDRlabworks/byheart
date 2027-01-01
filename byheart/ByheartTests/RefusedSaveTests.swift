@@ -11,7 +11,7 @@ final class RefusedSaveTests: XCTestCase {
     private var library: Library!
 
     override func setUp() async throws {
-        // On disk, because a library in memory has nothing that can fill up.
+        // On disk, because a save in memory cannot be made to fail.
         file = URL.temporaryDirectory.appending(path: "\(UUID()).store")
         try open()
         try library.add(QuoteDraft(text: "One", tags: ["life", "work"]))
@@ -20,6 +20,7 @@ final class RefusedSaveTests: XCTestCase {
     }
 
     override func tearDown() async throws {
+        Library.checkRoom = { try Library.askForRoom() }
         Library.save = { try $0.save() }
     }
 
@@ -78,11 +79,14 @@ final class RefusedSaveTests: XCTestCase {
         XCTAssertFalse(context.hasChanges, "Something is still waiting to be saved", line: line)
     }
 
-    /// Makes the change on a full disk, and then twice when there is room again.
+    /// Makes the change on a full disk, then with a save that fails, and then twice when nothing is wrong.
     private func check(_ change: () throws -> Void, line: UInt = #line) throws {
         let context = container.mainContext
         let before = try contents(of: context)
-        Library.save = { try $0.saveOnFullDisk() }
+        Library.checkRoom = { throw CocoaError(.fileWriteOutOfSpace) }
+        try checkRefused(change, line: line)
+        Library.checkRoom = { try Library.askForRoom() }
+        Library.save = { try $0.failToSave() }
         try checkRefused(change, line: line)
         Library.save = { try $0.save() }
 
@@ -160,6 +164,14 @@ final class RefusedSaveTests: XCTestCase {
         try checkRefused({ try library.delete(work) }, line: #line)
         try checkRefused({ try library.emptyTrash(onlyExpired: false) }, line: #line)
         XCTAssertNil(try library.duplicate(of: "Four"), "A quote that was never saved counts as a duplicate")
+    }
+
+    func testAskingForRoomLeavesNothingBehind() throws {
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        XCTAssertNoThrow(try Library.askForRoom(in: folder), "A folder that is not there is no full disk")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        XCTAssertNoThrow(try Library.askForRoom(in: folder))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil), [])
     }
 
     func testOnlyAReasonThatHelpsIsGiven() {

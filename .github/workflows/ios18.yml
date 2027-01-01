@@ -50,15 +50,22 @@ jobs:
             rm -f $full/x
             grep -q "No space left" "$RUNNER_TEMP/out/dd.txt"
           }
-          container=$(diskutil info -plist / | plutil -extract APFSContainerReference raw - || true)
-          if sudo diskutil apfs addVolume "$container" APFS Full -quota 30m -mountpoint $full && fills_up; then
-            echo "A volume with a quota"
+          image() {
+            for try in 1 2 3; do
+              hdiutil create -size 60m -fs APFS -volname Full -ov "$RUNNER_TEMP/full.dmg" &&
+                sudo hdiutil attach "$RUNNER_TEMP/full.dmg" -mountpoint $full -nobrowse -owners on && return 0
+              sleep 5
+            done
+            return 1
+          }
+          if image && fills_up; then
+            echo "A disk image"
           else
             sudo diskutil unmount force $full || true
-            hdiutil create -size 30m -fs APFS -volname Full "$RUNNER_TEMP/full.dmg"
-            sudo hdiutil attach "$RUNNER_TEMP/full.dmg" -mountpoint $full -nobrowse -owners on
+            container=$(diskutil info -plist / | plutil -extract APFSContainerReference raw -)
+            sudo diskutil apfs addVolume "$container" APFS Full -quota 60m -mountpoint $full
             fills_up
-            echo "A disk image"
+            echo "A volume with a quota"
           fi
           df -h $full
           mount | grep $full

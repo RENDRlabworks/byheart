@@ -99,7 +99,13 @@ struct TransferScreen: View {
             let url = try picked.get()
             let isScoped = url.startAccessingSecurityScopedResource()
             defer { if isScoped { url.stopAccessingSecurityScopedResource() } }
-            let result = try Library(context).restore(Backup(json: Data(contentsOf: url)))
+            let backup = try Backup(json: Data(contentsOf: url))
+            let result: Library.ImportResult
+            do {
+                result = try Library(context).restore(backup)
+            } catch {
+                return .failure(SaveFailure.text("Nothing was imported.", error))
+            }
             let added = switch result.added {
             case 0: "No new quotes."
             case 1: "Imported 1 quote."

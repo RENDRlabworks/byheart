@@ -232,40 +232,33 @@ public struct Library {
 
     /// Writes to disk straight away, or puts everything back when that fails.
     private func saving<Result>(_ change: () throws -> Result) throws -> Result {
-        #if DEBUG
         try Self.checkRoom()
-        #else
-        try Self.askForRoom()
-        #endif
         do {
             let result = try change()
-            #if DEBUG
             try Self.save(context)
-            #else
-            try context.save()
-            #endif
             return result
         } catch {
-            #if DEBUG
-            Self.undo(context)
-            #else
-            Self.goBack(context)
-            #endif
+            undo()
             throw error
         }
     }
 
-    /// Fails on a full disk, before anything is changed. There, a save that fails is the end of it:
+    /// Stops a change on a full disk before it is made. There, a save that fails is the end of it:
     /// iOS cannot open the store again, not even to read, and the next look at a quote ends the app.
-    static func askForRoom(_ bytes: Int = 1_000_000, in folder: URL = .temporaryDirectory) throws {
+    /// 5 MB is room for a change to thousands of quotes at once.
+    static func askForRoom(in folder: URL = .temporaryDirectory) throws {
         let file = folder.appending(path: "room")
         defer { try? FileManager.default.removeItem(at: file) }
-        try Data(count: bytes).write(to: file)
+        do {
+            try Data(count: 5_000_000).write(to: file)
+        } catch let error as CocoaError where error.code != .fileWriteOutOfSpace {
+            // That says nothing about the store, so the change can go ahead.
+        }
     }
 
     /// A rollback alone is not enough. Until they are read again, quotes and tags keep what was not saved,
     /// and looking at a quote that was never stored ends the app. Reading them once still leaves some of it.
-    private static func goBack(_ context: ModelContext) {
+    private func undo() {
         context.rollback()
         for _ in 1...2 {
             _ = try? context.fetch(FetchDescriptor<Quote>())
@@ -274,12 +267,12 @@ public struct Library {
     }
 
     #if DEBUG
-    /// Lets tests have a save turned down.
-    public static var save: (ModelContext) throws -> Void = { try $0.save() }
-
-    // Temporary, to try the check on a disk that is really full.
+    /// Tests replace these to have a change turned down, before it is made or when it is saved.
     static var checkRoom: @MainActor () throws -> Void = { try askForRoom() }
-    static var undo: @MainActor (ModelContext) -> Void = goBack
+    public static var save: (ModelContext) throws -> Void = { try $0.save() }
+    #else
+    private static func checkRoom() throws { try askForRoom() }
+    private static func save(_ context: ModelContext) throws { try context.save() }
     #endif
 }
 

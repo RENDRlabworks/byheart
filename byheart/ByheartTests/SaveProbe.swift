@@ -5,28 +5,23 @@ import SwiftData
 import XCTest
 @testable import ByheartKit
 
-/// Temporary. Does asking for room first keep the library whole on a disk that is really full?
+/// Temporary. Does asking for room first keep the library whole on a disk that is really full, or nearly?
 @MainActor
 final class SaveProbe: XCTestCase {
     private enum Act: String { case star, bin, add, edit, rename, deleteTag, merge, empty, restore }
-    private enum Check: String { case trial, allocate, none }
 
     private static let disk = URL(filePath: "/private/tmp/full")
-    private static let filler = disk.appending(path: "filler")
+    private static let crumb = 100_000
 
     private let new = CatalogQuote(id: UUID(), text: "Four", author: "Cat", topics: [])
     private var box: ModelContainer!
     private var file: URL!
-    private var usual: (room: @MainActor () throws -> Void, undo: @MainActor (ModelContext) -> Void)!
-
-    override func setUp() async throws {
-        usual = (Library.checkRoom, Library.undo)
-    }
+    private var wasLetThrough: Bool?
 
     override func tearDown() async throws {
-        (Library.checkRoom, Library.undo) = usual
+        Library.checkRoom = { try Library.askForRoom() }
         box = nil
-        try? FileManager.default.removeItem(at: Self.filler)
+        try? clean()
     }
 
     // MARK: The disk
@@ -35,17 +30,23 @@ final class SaveProbe: XCTestCase {
         try ModelContainer(for: Quote.self, Tag.self, configurations: ModelConfiguration(url: file, cloudKitDatabase: .none))
     }
 
-    private func clean() throws {
+    private func clean(_ start: String = "") throws {
         guard let old = try? FileManager.default.contentsOfDirectory(at: Self.disk, includingPropertiesForKeys: nil) else { throw XCTSkip("No small disk") }
-        for file in old where !file.lastPathComponent.hasPrefix(".") { try? FileManager.default.removeItem(at: file) }
+        for file in old where !file.lastPathComponent.hasPrefix(".") && file.lastPathComponent.hasPrefix(start) { try? FileManager.default.removeItem(at: file) }
     }
 
-    private func start(reopened: Bool) throws {
+    private func start(reopened: Bool = false, quotes: Int = 0) throws {
         try clean()
         file = Self.disk.appending(path: "\(UUID()).store")
+        Library.checkRoom = { [weak self] in
+            self?.wasLetThrough = false
+            try Library.askForRoom(in: Self.disk)
+            self?.wasLetThrough = true
+        }
         try autoreleasepool {
             box = try open(file)
             let library = Library(box.mainContext)
+            if quotes > 0 { _ = try library.restore(many(quotes, "Old")) }
             try library.add(QuoteDraft(text: "One", tags: ["life", "work"]))
             try library.add(QuoteDraft(text: "Two", author: "Ann", tags: ["work"]))
             try library.delete(library.add(QuoteDraft(text: "Three", tags: ["work"])))
@@ -54,44 +55,46 @@ final class SaveProbe: XCTestCase {
         if reopened { box = try open(file) }
     }
 
-    /// Writes until not one more byte fits, also after everything has reached the disk, and then gives some of it back.
-    private func fill(leaving spare: Int = 0) -> String {
-        let file = Darwin.open(Self.filler.path(percentEncoded: false), O_RDWR | O_CREAT | O_APPEND, 0o600)
-        guard file >= 0 else { return "could not write there: \(errno)" }
+    /// Writes one file until nothing more fits, or until only this much is left.
+    @discardableResult
+    private func write(_ name: String, atMost: Int = .max, until spare: Int = 0) -> (written: Int, reason: Int32) {
+        let file = Darwin.open(Self.disk.appending(path: name).path(percentEncoded: false), O_WRONLY | O_CREAT | O_APPEND, 0o600)
+        guard file >= 0 else { return (0, errno) }
         defer { close(file) }
-        let bytes = [UInt8](repeating: 7, count: 1 << 20)
-        var total = 0, rounds = 0, reason: Int32 = 0
-        while rounds < 8 {
-            rounds += 1
-            var size = bytes.count, added = 0
-            while size > 0 {
-                let written = write(file, bytes, size)
-                if written > 0 { added += written } else { reason = errno; size /= 2 }
+        let bytes = [UInt8](repeating: 7, count: min(1 << 20, atMost))
+        var size = bytes.count, total = 0, reason: Int32 = 0
+        while size > 0, total < atMost, spare == 0 || free() > spare {
+            let written = Darwin.write(file, bytes, min(size, atMost - total))
+            if written > 0 { total += written } else { reason = errno; size /= 2 }
+            if spare > 0 { fsync(file) }
+        }
+        fsync(file)
+        return (total, reason)
+    }
+
+    /// Fills the disk with one big file and many crumbs, and then takes away as many crumbs as it takes.
+    private func fill(leaving kilobytes: Int = 0) -> String {
+        write("filler", until: 16_000_000)
+        var crumbs = 0, reason: Int32 = 0
+        for _ in 1...3 {
+            while crumbs < 1000 {
+                let (written, why) = write("crumb \(crumbs)", atMost: Self.crumb)
+                crumbs += 1
+                if written < Self.crumb { reason = why; break }
             }
-            total += added
-            fsync(file)
-            if added == 0 { break }
+            sync()
         }
-        if spare > 0 {
-            ftruncate(file, off_t(total - spare))
-            fsync(file)
+        for index in 0..<min(kilobytes * 1000 / Self.crumb, crumbs) {
+            try? FileManager.default.removeItem(at: Self.disk.appending(path: "crumb \(index)"))
         }
-        return "filled=\(total) reason=\(reason) free=\(free())"
+        sync()
+        usleep(300_000)
+        return "crumbs=\(crumbs) reason=\(reason) free=\(free())"
     }
 
     private func free() -> Int {
         let facts = try? FileManager.default.attributesOfFileSystem(forPath: Self.disk.path(percentEncoded: false))
         return facts?[.systemFreeSize] as? Int ?? -1
-    }
-
-    /// The same question without writing anything.
-    private static func allocate(_ bytes: Int) throws {
-        let path = disk.appending(path: "room").path(percentEncoded: false)
-        let file = Darwin.open(path, O_RDWR | O_CREAT, 0o600)
-        guard file >= 0 else { throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno)) }
-        defer { close(file); unlink(path) }
-        var wish = fstore_t(fst_flags: UInt32(F_ALLOCATEALL), fst_posmode: F_PEOFPOSMODE, fst_offset: 0, fst_length: off_t(bytes), fst_bytesalloc: 0)
-        if fcntl(file, F_PREALLOCATE, &wish) == -1 { throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno)) }
     }
 
     // MARK: What is there
@@ -102,10 +105,10 @@ final class SaveProbe: XCTestCase {
     }
 
     private func name(_ error: any Error) -> String {
-        let error = error as NSError
-        let sqlite = error.userInfo["NSSQLiteErrorDomain"].map { ",sqlite=\($0)" } ?? ""
-        let under = (error.userInfo[NSUnderlyingErrorKey] as? NSError).map { ",under=\($0.domain):\($0.code)" } ?? ""
-        return "\(error.domain):\(error.code)\(sqlite)\(under),says=\(SaveFailure.text("No.", error))"
+        let all = error as NSError
+        let sqlite = all.userInfo["NSSQLiteErrorDomain"].map { ",sqlite=\($0)" } ?? ""
+        let under = (all.userInfo[NSUnderlyingErrorKey] as? NSError).map { ",under=\($0.domain):\($0.code)" } ?? ""
+        return "\(all.domain):\(all.code)\(sqlite)\(under),says=\(SaveFailure.text("No.", error))"
     }
 
     private func outcome(_ change: () throws -> Void) -> String {
@@ -156,77 +159,61 @@ final class SaveProbe: XCTestCase {
 
     // MARK: The questions
 
-    /// With the check: refused twice while the disk is full, nothing lost, and it works once there is room.
+    /// Refused twice while the disk is full, with nothing lost, and it works once there is room.
     private func refuse(_ act: Act, reopened: Bool) throws {
         try start(reopened: reopened)
         let label = "refuse \(reopened ? "reopened" : "open") \(act.rawValue)"
         let main = box.mainContext, library = Library(main)
         let held = try main.fetch(FetchDescriptor<Quote>()), onScreen = describe(held), before = try contents(of: main)
-        Library.checkRoom = { try Library.askForRoom(in: Self.disk) }
         say("\(label) 0 \(fill())")
         for step in 1...2 {
             let said = outcome { try make(act, in: library) }
-            let isRight = said != "ok" && describe(held) == onScreen && !main.hasChanges
+            let isRight = said.hasSuffix("out of storage.") && describe(held) == onScreen && !main.hasChanges
             let shown = try contents(of: main), fresh = try contents(of: ModelContext(box))
             say("\(label) \(step) \(isRight && shown == before && fresh == before ? "ok" : "WRONG") \(said)")
         }
-        try? FileManager.default.removeItem(at: Self.filler)
+        try clean("filler")
+        try clean("crumb")
         let said = outcome { try make(act, in: library) }
         let after = try contents(of: main), fresh = try contents(of: ModelContext(box))
         say("\(label) 3 \(said == "ok" && after != before && fresh == after ? "ok" : "WRONG") \(said) \(after)")
     }
 
-    /// Without the library's own check: which answer would have been right?
-    private func leave(_ kilobytes: Int, _ check: Check, _ act: Act) throws {
-        try start(reopened: false)
-        let library = Library(box.mainContext)
-        Library.checkRoom = {}
-        Library.undo = { $0.rollback() }
-        let filled = fill(leaving: kilobytes * 1000)
-        let answer = switch check {
-        case .trial: outcome { try Library.askForRoom(in: Self.disk) }
-        case .allocate: outcome { try Self.allocate(1_000_000) }
-        case .none: "-"
-        }
-        let left = free()
-        say("leave \(kilobytes) \(check.rawValue) \(act.rawValue) \(filled) check=\(answer) left=\(left) save=\(outcome { try make(act, in: library) })")
+    /// A change that is let through has to be saved, however little room is left.
+    private func leave(_ kilobytes: Int, _ act: Act, quotes: Int = 0, asks: Bool = true) throws {
+        try start(quotes: quotes)
+        if !asks { Library.checkRoom = {} }
+        wasLetThrough = nil
+        let main = box.mainContext, before = try contents(of: main), filled = fill(leaving: kilobytes)
+        let said = outcome { try make(act, in: Library(main)) }
+        let label = "leave \(kilobytes) \(quotes) \(act.rawValue) \(filled) left=\(free()) through=\(wasLetThrough.map { "\($0)" } ?? "unasked") \(said)"
+        guard said == "ok" || wasLetThrough == false else { return say("\(label) NOT SAVED") }
+        let shown = try contents(of: main), fresh = try contents(of: ModelContext(box))
+        say("\(label) \((shown == before) == (said != "ok") && fresh == shown ? "right" : "WRONG")")
     }
 
-    /// How much one change adds to the store of a library with 1000 quotes that all have the same tag.
-    private func measure(_ act: Act) throws {
-        file = URL.temporaryDirectory.appending(path: "\(UUID()).store")
-        try autoreleasepool {
-            box = try open(file)
-            let library = Library(box.mainContext)
-            _ = try library.restore(many(1000, "Old"))
-            for text in ["One", "Two", "Three"] { try library.add(QuoteDraft(text: text, tags: ["work"])) }
-            if act == .empty { for quote in try box.mainContext.fetch(Library.newestFirst) { quote.dateDeleted = .now }; try box.mainContext.save() }
-            box = nil
-        }
-        box = try open(file)
-        let log = URL(filePath: file.path(percentEncoded: false) + "-wal")
-        func size(_ url: URL) -> Int { (try? FileManager.default.attributesOfItem(atPath: url.path(percentEncoded: false))[.size] as? Int) ?? 0 }
-        let start = size(log), clock = ContinuousClock()
-        let time = clock.measure { _ = outcome { try make(act, in: Library(box.mainContext)) } }
-        say("measure \(act.rawValue) store=\(size(file)) before=\(start) after=\(size(log)) took=\(time)")
-    }
-
-    func test_open_full() throws {
-        try start(reopened: false)
+    /// What happens when Byheart starts with this much room.
+    private func launch(_ kilobytes: Int) throws {
+        try start()
         box = nil
-        say("launch \(fill())")
-        say("launch open=\(outcome { box = try open(file) })")
-        guard let box else { return }
-        say("launch read=\(outcome { _ = try box.mainContext.fetch(FetchDescriptor<Quote>()) })")
-        say("launch look=\(outcome { _ = try contents(of: box.mainContext) })")
+        let filled = fill(leaving: kilobytes)
+        var words = ""
+        let said = outcome { do { box = try open(file) } catch { words = error.localizedDescription; throw error } }
+        guard let box else { return say("launch \(kilobytes) \(filled) \(said) words=\(words)") }
+        say("launch \(kilobytes) \(filled) \(said) read=\(outcome { _ = try contents(of: box.mainContext) })")
+    }
+
+    func test_words() throws {
+        say("words plain=\(CocoaError(.fileWriteOutOfSpace).localizedDescription)")
+        try start()
+        _ = fill()
+        do { try Library.askForRoom(in: Self.disk) } catch { say("words file=\(error.localizedDescription)") }
     }
 
     func test_cost_of_the_check() {
         let clock = ContinuousClock()
-        for bytes in [1_000_000, 4_000_000] {
-            let times = (1...20).map { _ in clock.measure { _ = outcome { try Library.askForRoom(bytes) } } }.sorted()
-            say("cost \(bytes) typical=\(times[10]) worst=\(times[19])")
-        }
+        let times = (1...40).map { _ in clock.measure { _ = outcome { try Library.askForRoom() } } }.sorted()
+        say("cost typical=\(times[20]) worst=\(times[39])")
     }
 
     func test_refuse_open_star() throws { try refuse(.star, reopened: false) }
@@ -245,77 +232,47 @@ final class SaveProbe: XCTestCase {
     func test_refuse_reopened_deleteTag() throws { try refuse(.deleteTag, reopened: true) }
     func test_refuse_reopened_merge() throws { try refuse(.merge, reopened: true) }
     func test_refuse_reopened_empty() throws { try refuse(.empty, reopened: true) }
-    func test_leave_0000_trial_edit() throws { try leave(0, .trial, .edit) }
-    func test_leave_0000_trial_star() throws { try leave(0, .trial, .star) }
-    func test_leave_0000_trial_deleteTag() throws { try leave(0, .trial, .deleteTag) }
-    func test_leave_0000_allocate_edit() throws { try leave(0, .allocate, .edit) }
-    func test_leave_0000_none_edit() throws { try leave(0, .none, .edit) }
-    func test_leave_0016_trial_edit() throws { try leave(16, .trial, .edit) }
-    func test_leave_0016_trial_star() throws { try leave(16, .trial, .star) }
-    func test_leave_0016_trial_deleteTag() throws { try leave(16, .trial, .deleteTag) }
-    func test_leave_0016_allocate_edit() throws { try leave(16, .allocate, .edit) }
-    func test_leave_0016_none_edit() throws { try leave(16, .none, .edit) }
-    func test_leave_0064_trial_edit() throws { try leave(64, .trial, .edit) }
-    func test_leave_0064_trial_star() throws { try leave(64, .trial, .star) }
-    func test_leave_0064_trial_deleteTag() throws { try leave(64, .trial, .deleteTag) }
-    func test_leave_0064_allocate_edit() throws { try leave(64, .allocate, .edit) }
-    func test_leave_0064_none_edit() throws { try leave(64, .none, .edit) }
-    func test_leave_0128_trial_edit() throws { try leave(128, .trial, .edit) }
-    func test_leave_0128_trial_star() throws { try leave(128, .trial, .star) }
-    func test_leave_0128_trial_deleteTag() throws { try leave(128, .trial, .deleteTag) }
-    func test_leave_0128_allocate_edit() throws { try leave(128, .allocate, .edit) }
-    func test_leave_0128_none_edit() throws { try leave(128, .none, .edit) }
-    func test_leave_0256_trial_edit() throws { try leave(256, .trial, .edit) }
-    func test_leave_0256_trial_star() throws { try leave(256, .trial, .star) }
-    func test_leave_0256_trial_deleteTag() throws { try leave(256, .trial, .deleteTag) }
-    func test_leave_0256_allocate_edit() throws { try leave(256, .allocate, .edit) }
-    func test_leave_0256_none_edit() throws { try leave(256, .none, .edit) }
-    func test_leave_0512_trial_edit() throws { try leave(512, .trial, .edit) }
-    func test_leave_0512_trial_star() throws { try leave(512, .trial, .star) }
-    func test_leave_0512_trial_deleteTag() throws { try leave(512, .trial, .deleteTag) }
-    func test_leave_0512_allocate_edit() throws { try leave(512, .allocate, .edit) }
-    func test_leave_0512_none_edit() throws { try leave(512, .none, .edit) }
-    func test_leave_0900_trial_edit() throws { try leave(900, .trial, .edit) }
-    func test_leave_0900_trial_star() throws { try leave(900, .trial, .star) }
-    func test_leave_0900_trial_deleteTag() throws { try leave(900, .trial, .deleteTag) }
-    func test_leave_0900_allocate_edit() throws { try leave(900, .allocate, .edit) }
-    func test_leave_0900_none_edit() throws { try leave(900, .none, .edit) }
-    func test_leave_1050_trial_edit() throws { try leave(1050, .trial, .edit) }
-    func test_leave_1050_trial_star() throws { try leave(1050, .trial, .star) }
-    func test_leave_1050_trial_deleteTag() throws { try leave(1050, .trial, .deleteTag) }
-    func test_leave_1050_allocate_edit() throws { try leave(1050, .allocate, .edit) }
-    func test_leave_1050_none_edit() throws { try leave(1050, .none, .edit) }
-    func test_leave_1100_trial_edit() throws { try leave(1100, .trial, .edit) }
-    func test_leave_1100_trial_star() throws { try leave(1100, .trial, .star) }
-    func test_leave_1100_trial_deleteTag() throws { try leave(1100, .trial, .deleteTag) }
-    func test_leave_1100_allocate_edit() throws { try leave(1100, .allocate, .edit) }
-    func test_leave_1100_none_edit() throws { try leave(1100, .none, .edit) }
-    func test_leave_1300_trial_edit() throws { try leave(1300, .trial, .edit) }
-    func test_leave_1300_trial_star() throws { try leave(1300, .trial, .star) }
-    func test_leave_1300_trial_deleteTag() throws { try leave(1300, .trial, .deleteTag) }
-    func test_leave_1300_allocate_edit() throws { try leave(1300, .allocate, .edit) }
-    func test_leave_1300_none_edit() throws { try leave(1300, .none, .edit) }
-    func test_leave_1600_trial_edit() throws { try leave(1600, .trial, .edit) }
-    func test_leave_1600_trial_star() throws { try leave(1600, .trial, .star) }
-    func test_leave_1600_trial_deleteTag() throws { try leave(1600, .trial, .deleteTag) }
-    func test_leave_1600_allocate_edit() throws { try leave(1600, .allocate, .edit) }
-    func test_leave_1600_none_edit() throws { try leave(1600, .none, .edit) }
-    func test_leave_2200_trial_edit() throws { try leave(2200, .trial, .edit) }
-    func test_leave_2200_trial_star() throws { try leave(2200, .trial, .star) }
-    func test_leave_2200_trial_deleteTag() throws { try leave(2200, .trial, .deleteTag) }
-    func test_leave_2200_allocate_edit() throws { try leave(2200, .allocate, .edit) }
-    func test_leave_2200_none_edit() throws { try leave(2200, .none, .edit) }
-    func test_leave_4600_trial_edit() throws { try leave(4600, .trial, .edit) }
-    func test_leave_4600_trial_star() throws { try leave(4600, .trial, .star) }
-    func test_leave_4600_trial_deleteTag() throws { try leave(4600, .trial, .deleteTag) }
-    func test_leave_4600_allocate_edit() throws { try leave(4600, .allocate, .edit) }
-    func test_leave_4600_none_edit() throws { try leave(4600, .none, .edit) }
-    func test_measure_star() throws { try measure(.star) }
-    func test_measure_edit() throws { try measure(.edit) }
-    func test_measure_add() throws { try measure(.add) }
-    func test_measure_rename() throws { try measure(.rename) }
-    func test_measure_deleteTag() throws { try measure(.deleteTag) }
-    func test_measure_merge() throws { try measure(.merge) }
-    func test_measure_empty() throws { try measure(.empty) }
-    func test_measure_restore() throws { try measure(.restore) }
+    func test_leave_0000_add() throws { try leave(0, .add) }
+    func test_leave_2000_add() throws { try leave(2000, .add) }
+    func test_leave_4500_add() throws { try leave(4500, .add) }
+    func test_leave_5000_add() throws { try leave(5000, .add) }
+    func test_leave_5200_add() throws { try leave(5200, .add) }
+    func test_leave_5400_add() throws { try leave(5400, .add) }
+    func test_leave_5600_add() throws { try leave(5600, .add) }
+    func test_leave_6000_add() throws { try leave(6000, .add) }
+    func test_leave_7000_add() throws { try leave(7000, .add) }
+    func test_leave_9000_add() throws { try leave(9000, .add) }
+    func test_leave_0000_many_merge() throws { try leave(0, .merge, quotes: 1000) }
+    func test_leave_0000_many_restore() throws { try leave(0, .restore, quotes: 1000) }
+    func test_leave_2000_many_merge() throws { try leave(2000, .merge, quotes: 1000) }
+    func test_leave_2000_many_restore() throws { try leave(2000, .restore, quotes: 1000) }
+    func test_leave_4500_many_merge() throws { try leave(4500, .merge, quotes: 1000) }
+    func test_leave_4500_many_restore() throws { try leave(4500, .restore, quotes: 1000) }
+    func test_leave_5000_many_merge() throws { try leave(5000, .merge, quotes: 1000) }
+    func test_leave_5000_many_restore() throws { try leave(5000, .restore, quotes: 1000) }
+    func test_leave_5200_many_merge() throws { try leave(5200, .merge, quotes: 1000) }
+    func test_leave_5200_many_restore() throws { try leave(5200, .restore, quotes: 1000) }
+    func test_leave_5400_many_merge() throws { try leave(5400, .merge, quotes: 1000) }
+    func test_leave_5400_many_restore() throws { try leave(5400, .restore, quotes: 1000) }
+    func test_leave_5600_many_merge() throws { try leave(5600, .merge, quotes: 1000) }
+    func test_leave_5600_many_restore() throws { try leave(5600, .restore, quotes: 1000) }
+    func test_leave_6000_many_merge() throws { try leave(6000, .merge, quotes: 1000) }
+    func test_leave_6000_many_restore() throws { try leave(6000, .restore, quotes: 1000) }
+    func test_leave_7000_many_merge() throws { try leave(7000, .merge, quotes: 1000) }
+    func test_leave_7000_many_restore() throws { try leave(7000, .restore, quotes: 1000) }
+    func test_leave_9000_many_merge() throws { try leave(9000, .merge, quotes: 1000) }
+    func test_leave_9000_many_restore() throws { try leave(9000, .restore, quotes: 1000) }
+    func test_leave_0000_unasked() throws { try leave(0, .add, asks: false) }
+    func test_leave_0100_unasked() throws { try leave(100, .add, asks: false) }
+    func test_leave_0200_unasked() throws { try leave(200, .add, asks: false) }
+    func test_leave_0400_unasked() throws { try leave(400, .add, asks: false) }
+    func test_leave_0800_unasked() throws { try leave(800, .add, asks: false) }
+    func test_leave_1600_unasked() throws { try leave(1600, .add, asks: false) }
+    func test_launch_0000() throws { try launch(0) }
+    func test_launch_0100() throws { try launch(100) }
+    func test_launch_0200() throws { try launch(200) }
+    func test_launch_0400() throws { try launch(400) }
+    func test_launch_0800() throws { try launch(800) }
+    func test_launch_1600() throws { try launch(1600) }
+    func test_launch_5000() throws { try launch(5000) }
 }
