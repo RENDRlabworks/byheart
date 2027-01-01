@@ -28,6 +28,10 @@ public final class DailyQuote {
     private static let widgetText = 700
     /// iOS keeps at most 64 waiting notifications. Opening the app fills these up again.
     static let daysAhead = 30
+    #if DEBUG
+    /// Lets tests have every notification turned down.
+    public static var isTurnedDown = false
+    #endif
 
     public private(set) var today: UUID?
     /// The quotes to discover. A newer collection can take its place while the app runs.

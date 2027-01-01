@@ -235,20 +235,42 @@ public struct Library {
         do {
             let result = try change()
             #if DEBUG
+            Self.before(context)
             try Self.save(context)
             #else
             try context.save()
             #endif
             return result
         } catch {
+            #if DEBUG
+            Self.undo(context)
+            #else
             context.rollback()
+            #endif
             throw error
         }
     }
 
     #if DEBUG
-    /// Lets tests turn down a save, the way a full iPhone would.
+    /// Lets tests have a save turned down.
     public static var save: (ModelContext) throws -> Void = { try $0.save() }
+
+    // Temporary, to find out which part of the way back does the work.
+    public static var before: @MainActor (ModelContext) -> Void = look
+    public static var undo: @MainActor (ModelContext) -> Void = { context in
+        look(context)
+        context.rollback()
+        read(context)
+    }
+
+    public static func look(_ context: ModelContext) {
+        _ = (context.insertedModelsArray.count, context.changedModelsArray.count, context.deletedModelsArray.count)
+    }
+
+    public static func read(_ context: ModelContext) {
+        _ = try? context.fetch(FetchDescriptor<Quote>())
+        _ = try? context.fetch(FetchDescriptor<Tag>())
+    }
     #endif
 }
 

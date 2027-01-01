@@ -75,6 +75,9 @@ struct SystemNotifications: WaitingNotifications {
     }
 
     func add(_ request: UNNotificationRequest) async throws {
+        #if DEBUG
+        if DailyQuote.isTurnedDown { throw CocoaError(.featureUnsupported) }
+        #endif
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
             center.add(request) { @Sendable error in
                 if let error { continuation.resume(throwing: error) } else { continuation.resume() }

@@ -1,53 +1,69 @@
 import ByheartCore
-import Darwin
+import Foundation
 import SwiftData
 import XCTest
 @testable import ByheartKit
 
-/// Temporary. Which way back works after a save that really failed?
+/// Temporary. Which part of the way back does the work after a save that really failed?
 @MainActor
 final class SaveProbe: XCTestCase {
     private enum Way: String {
-        /// Roll back, then read everything again.
-        case refetch
-        /// Tell the context once more what it was saving, so that rolling back has something to undo.
-        case remind
-        /// The same, but with new objects deleted in place of inserted.
-        case remove
-        /// Copy what is stored onto the objects by hand, and roll back after that.
-        case copyFirst
-        /// Roll back, and copy by hand after that.
-        case copyAfter
-        /// Go on with a new context.
-        case fresh
-        /// Find out before the save is tried.
-        case ask
+        case plain, read, readTwice, look, lookRead, hasRead, process, processRead
+        case lookFirst, lookFirstRead, processFirstRead, lookAfter, twice, all
+
+        @MainActor var before: @MainActor (ModelContext) -> Void {
+            switch self {
+            case .lookFirst, .lookFirstRead, .all: Library.look
+            case .processFirstRead: { $0.processPendingChanges() }
+            default: { _ in }
+            }
+        }
+
+        @MainActor var undo: @MainActor (ModelContext) -> Void {
+            switch self {
+            case .plain, .lookFirst: { $0.rollback() }
+            case .read, .lookFirstRead, .processFirstRead: { $0.rollback(); Library.read($0) }
+            case .readTwice: { $0.rollback(); Library.read($0); Library.read($0) }
+            case .look: { Library.look($0); $0.rollback() }
+            case .lookRead, .all: { Library.look($0); $0.rollback(); Library.read($0) }
+            case .hasRead: { _ = $0.hasChanges; $0.rollback(); Library.read($0) }
+            case .process: { $0.processPendingChanges(); $0.rollback() }
+            case .processRead: { $0.processPendingChanges(); $0.rollback(); Library.read($0) }
+            case .lookAfter: { $0.rollback(); Library.look($0); Library.read($0) }
+            case .twice: { $0.rollback(); $0.rollback(); Library.read($0) }
+            }
+        }
     }
 
     private enum Act: String { case star, bin, add, edit, rename, deleteTag, merge, empty }
 
-    private let schema = Schema([Quote.self, Tag.self])
     private let new = CatalogQuote(id: UUID(), text: "Four", author: "Cat", topics: [])
     private var box: ModelContainer!
+    private var usual: (before: @MainActor (ModelContext) -> Void, undo: @MainActor (ModelContext) -> Void)!
+
+    override func setUp() async throws {
+        usual = (Library.before, Library.undo)
+    }
 
     override func tearDown() async throws {
         Library.save = { try $0.save() }
+        (Library.before, Library.undo) = usual
     }
 
-    private func open(_ url: URL, allowsSave: Bool = true) throws -> ModelContainer {
-        try ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, url: url, allowsSave: allowsSave, cloudKitDatabase: .none))
+    private func open(_ file: URL, allowsSave: Bool = true) throws -> ModelContainer {
+        try ModelContainer(for: Quote.self, Tag.self, configurations: ModelConfiguration(url: file, allowsSave: allowsSave, cloudKitDatabase: .none))
     }
 
     private func start(readOnly: Bool) throws {
-        let url = URL.temporaryDirectory.appending(path: "\(UUID()).store")
+        let file = URL.temporaryDirectory.appending(path: "\(UUID()).store")
         try autoreleasepool {
-            let writable = try open(url)
+            let writable = try open(file)
             let library = Library(writable.mainContext)
             try library.add(QuoteDraft(text: "One", tags: ["life", "work"]))
             try library.add(QuoteDraft(text: "Two", author: "Ann", tags: ["work"]))
             try library.delete(library.add(QuoteDraft(text: "Three", tags: ["work"])))
         }
-        box = try open(url, allowsSave: !readOnly)
+        box = try open(file, allowsSave: !readOnly)
     }
 
     /// Not buffered, so nothing is lost when the next line ends the process.
@@ -55,38 +71,30 @@ final class SaveProbe: XCTestCase {
         try? FileHandle.standardOutput.write(contentsOf: Data("PROBE \(text)\n".utf8))
     }
 
-    private func describe(_ quotes: [Quote]) -> String {
+    private func stored() throws -> Set<PersistentIdentifier> {
+        let context = ModelContext(box)
+        let quotes = try context.fetch(FetchDescriptor<Quote>()).map(\.persistentModelID)
+        let tags = try context.fetch(FetchDescriptor<Tag>()).map(\.persistentModelID)
+        return Set(quotes + tags)
+    }
+
+    /// Reads nothing of what was never stored, because that ends the process.
+    private func describe(_ quotes: [Quote], _ stored: Set<PersistentIdentifier>) -> String {
         var parts: [String] = []
-        for quote in quotes.sorted(by: { $0.text < $1.text }) {
+        for quote in quotes {
+            guard stored.contains(quote.persistentModelID) else { parts.append("NEVER STORED"); continue }
             let star = quote.isFavorite ? "*" : "", bin = quote.dateDeleted == nil ? "" : "x"
-            let tags = quote.sortedTags.map(\.name).joined(separator: ",")
-            parts.append("\(quote.text)\(star)\(bin){\(quote.author)}[\(tags)]")
+            let tags = (quote.tags ?? []).map { stored.contains($0.persistentModelID) ? $0.name : "NEVER STORED" }
+            parts.append("\(quote.text)\(star)\(bin){\(quote.author)}[\(tags.sorted().joined(separator: ","))]")
         }
-        return parts.joined(separator: " ")
+        return parts.sorted().joined(separator: " ")
     }
 
-    private func contents(of context: ModelContext) throws -> String {
-        let quotes = describe(try context.fetch(FetchDescriptor<Quote>()))
-        let tags = try context.fetch(FetchDescriptor<Tag>()).map(\.name).sorted().joined(separator: ",")
-        return "\(quotes) | \(tags)"
+    private func contents(of context: ModelContext, _ stored: Set<PersistentIdentifier>) throws -> String {
+        let quotes = describe(try context.fetch(FetchDescriptor<Quote>()), stored)
+        let tags = try context.fetch(FetchDescriptor<Tag>()).map { stored.contains($0.persistentModelID) ? $0.name : "NEVER STORED" }
+        return "\(quotes) | \(tags.sorted().joined(separator: ","))"
     }
-
-    private func state(_ context: ModelContext) -> String {
-        "changes=\(context.hasChanges) ins=\(context.insertedModelsArray.count) upd=\(context.changedModelsArray.count) del=\(context.deletedModelsArray.count)"
-    }
-
-    /// Nothing can be written to a file while this runs, which is close to a full disk.
-    private func full<Result>(_ work: () throws -> Result) rethrows -> Result {
-        signal(SIGXFSZ, SIG_IGN)
-        var old = rlimit()
-        getrlimit(RLIMIT_FSIZE, &old)
-        var none = rlimit(rlim_cur: 0, rlim_max: old.rlim_max)
-        setrlimit(RLIMIT_FSIZE, &none)
-        defer { setrlimit(RLIMIT_FSIZE, &old) }
-        return try work()
-    }
-
-    private func stored() throws -> String { try contents(of: ModelContext(box)) }
 
     private func quote(_ text: String, in context: ModelContext) throws -> Quote {
         let all = try context.fetch(FetchDescriptor<Quote>())
@@ -109,285 +117,262 @@ final class SaveProbe: XCTestCase {
         }
     }
 
-    private func touch(_ models: [any PersistentModel]) {
-        for model in models {
-            if let quote = model as? Quote {
-                let text = quote.text, tags = quote.tags
-                quote.text = text
-                quote.tags = tags
-            } else if let tag = model as? Tag {
-                let name = tag.name
-                tag.name = name
-            }
-        }
-    }
-
-    private func copyStored(to context: ModelContext) throws {
-        let stored = ModelContext(box)
-        var tags: [UUID: Tag] = [:], quotes: [UUID: Quote] = [:]
-        for tag in try context.fetch(FetchDescriptor<Tag>()) { tags[tag.uuid] = tag }
-        for quote in try context.fetch(FetchDescriptor<Quote>()) { quotes[quote.uuid] = quote }
-        for old in try stored.fetch(FetchDescriptor<Tag>()) {
-            tags[old.uuid]?.name = old.name
-            tags[old.uuid]?.colorHex = old.colorHex
-        }
-        for old in try stored.fetch(FetchDescriptor<Quote>()) {
-            guard let quote = quotes[old.uuid] else { continue }
-            quote.text = old.text
-            quote.author = old.author
-            quote.isFavorite = old.isFavorite
-            quote.dateDeleted = old.dateDeleted
-            quote.tags = (old.tags ?? []).compactMap { tags[$0.uuid] }
-        }
-    }
-
     private func run(_ way: Way, _ act: Act, readOnly: Bool) throws {
-        let label = "\(readOnly ? "locked" : "full") \(way.rawValue) \(act.rawValue)"
         try start(readOnly: readOnly)
-        let main = box.mainContext
-        let before = try contents(of: main)
+        let label = "\(readOnly ? "locked" : "full") \(way.rawValue) \(act.rawValue)"
+        let main = box.mainContext, library = Library(main)
         let held = try main.fetch(FetchDescriptor<Quote>())
-        var inserted: [any PersistentModel] = [], deleted: [any PersistentModel] = []
-        Library.save = { [self] context in
-            inserted = context.insertedModelsArray
-            deleted = context.deletedModelsArray
-            let changed = context.changedModelsArray
-            let pending = state(context)
-            if way == .ask { throw CocoaError(.fileWriteOutOfSpace) }
-            var problem: (any Error)?
-            do {
-                if readOnly { try context.save() } else { try full { try context.save() } }
-            } catch { problem = error }
-            guard let problem else { return say("\(label) 0 THE SAVE WORKED") }
-            say("\(label) 0 \((problem as NSError).domain) \((problem as NSError).code) before(\(pending)) after(\(state(context)))")
-            switch way {
-            case .remind:
-                for model in inserted { context.insert(model) }
-                touch(changed)
-                for model in deleted { context.delete(model) }
-            case .remove:
-                for model in inserted { context.delete(model) }
-                touch(changed)
-                for model in deleted { context.delete(model) }
-            case .copyFirst:
-                for model in inserted { context.delete(model) }
-                for model in deleted { context.delete(model) }
-                try? copyStored(to: context)
-            case .refetch, .copyAfter, .fresh, .ask: break
-            }
-            say("\(label) 0 way(\(state(context)))")
-            throw problem
-        }
-        var library = Library(main)
+        var known = try stored()
+        let onScreen = describe(held, known), before = try contents(of: main, known)
+
+        (Library.before, Library.undo) = (way.before, way.undo)
+        Library.save = { context in if readOnly { try context.save() } else { try context.saveOnFullDisk() } }
         do {
             try make(act, in: library)
-            return say("\(label) 0 NOTHING FAILED")
+            return say("\(label) NOTHING FAILED")
         } catch {}
         Library.save = { try $0.save() }
-        if way == .copyAfter {
-            for model in inserted { main.delete(model) }
-            for model in deleted { main.insert(model) }
-            try copyStored(to: main)
-        }
-        if way == .fresh { library = Library(ModelContext(box)) }
-        let context = library.context
-        _ = try context.fetch(FetchDescriptor<Quote>())
-        _ = try context.fetch(FetchDescriptor<Tag>())
-        say("\(label) 1 reading \(state(context))")
-        let shown = try contents(of: context), kept = try stored()
-        let verdict = shown == before ? "ok" : "WRONG"
-        say("\(label) 1 \(verdict) store=\(kept == before) \(state(context)) \(shown)")
-        if way != .fresh {
-            let onScreen = describe(held)
-            say("\(label) 1 held=\(before.hasPrefix(onScreen)) \(onScreen)")
-        }
-        guard !readOnly else { return say("\(label) DONE") }
+
+        // Nothing else may look at the context before this, because that could be what helps.
+        let stillHeld = describe(held, known), shown = try contents(of: main, known), pending = main.hasChanges
+        let isRight = stillHeld == onScreen && shown == before && !pending
+        say("\(label) 1 \(isRight ? "ok" : "WRONG") held=\(stillHeld == onScreen) shown=\(shown == before) pending=\(pending) \(shown)")
+        guard isRight, !readOnly else { return }
+
         try make(act, in: library)
-        let after = try contents(of: context), keptAfter = try stored()
-        say("\(label) 2 changed=\(after != before) store=\(keptAfter == after) \(after)")
-        if keptAfter != after { say("\(label) 2 STORED \(keptAfter)") }
+        known = try stored()
+        let after = try contents(of: main, known), kept = try contents(of: ModelContext(box), known)
         try make(act, in: library)
-        let twice = try contents(of: context)
-        say("\(label) 3 same=\(twice == after)")
-        try library.setFavorite(true, for: quote("Two", in: context))
-        let end = try contents(of: context), keptEnd = try stored()
-        say("\(label) 4 store=\(keptEnd == end)")
-        let seen = try contents(of: main)
-        say("\(label) 5 main=\(seen == end) DONE")
+        known = try stored()
+        let twice = try contents(of: main, known)
+        try library.setFavorite(true, for: quote("Two", in: main))
+        let end = try contents(of: main, known), keptEnd = try contents(of: ModelContext(box), known)
+        let worked = after != before && kept == after && twice == after && keptEnd == end && end != after
+        say("\(label) 2 \(worked ? "ok" : "WRONG") changed=\(after != before) kept=\(kept == after) same=\(twice == after) later=\(keptEnd == end) \(after)")
     }
 
-    /// Does the main context see what another context of the same store saves?
-    func testAnotherContextSaves() async throws {
-        try start(readOnly: false)
-        let main = box.mainContext, one = try quote("One", in: main), two = try quote("Two", in: main)
-        var seen = try contents(of: main)
-        say("other start \(seen)")
-        let other = ModelContext(box), library = Library(other)
-        try library.setFavorite(true, for: quote("One", in: other))
-        var value = one.isFavorite
-        seen = try contents(of: main)
-        say("other star at once: held=\(value) \(seen)")
-        try await Task.sleep(for: .milliseconds(300))
-        value = one.isFavorite
-        seen = try contents(of: main)
-        say("other star later: held=\(value) \(seen)")
-        try library.add(QuoteDraft(text: "Four", tags: ["calm", "life"]))
-        seen = try contents(of: main)
-        say("other add: \(seen)")
-        try library.update(quote("One", in: other), with: QuoteDraft(text: "One", author: "Dan", tags: ["calm"]))
-        seen = try contents(of: main)
-        say("other edit: \(seen)")
-        let gone = try quote("Two", in: other)
-        other.delete(gone)
-        try other.save()
-        say("other erase: has context=\(two.modelContext != nil)")
-        seen = try contents(of: main)
-        say("other erase: \(seen)")
-        try await Task.sleep(for: .milliseconds(300))
-        seen = try contents(of: main)
-        say("other later: \(state(main)) \(seen)")
-        try Library(main).setFavorite(false, for: one)
-        seen = try stored()
-        say("other then main saves: \(seen)")
-    }
-
-    /// Does a failed save in another context leave the main one alone?
-    func testAnotherContextFails() throws {
-        try start(readOnly: false)
-        let main = box.mainContext
-        let before = try contents(of: main)
-        Library.save = { [self] context in try full { try context.save() } }
-        for act in [Act.star, .add, .edit, .deleteTag, .merge, .empty] {
-            do {
-                try make(act, in: Library(ModelContext(box)))
-                say("scratch \(act.rawValue) NOTHING FAILED")
-            } catch {
-                let seen = try contents(of: main)
-                say("scratch \(act.rawValue) main ok=\(seen == before) \(state(main))")
-            }
-        }
-        Library.save = { try $0.save() }
-        try make(.add, in: Library(ModelContext(box)))
-        let seen = try contents(of: main)
-        say("scratch then add: \(seen)")
-    }
-
-    /// Does a context that is not the main one see what another process saves?
-    func testAFreshContextSeesOthers() throws {
-        let url = URL.temporaryDirectory.appending(path: "\(UUID()).store")
-        box = try open(url)
-        let fresh = ModelContext(box)
-        try Library(fresh).add(QuoteDraft(text: "One", tags: ["life"]))
-        let outside = try open(url)
-        try Library(outside.mainContext).add(QuoteDraft(text: "Two", tags: ["work"]))
-        try Library(outside.mainContext).setFavorite(true, for: quote("One", in: outside.mainContext))
-        let seen = try contents(of: fresh), seenByMain = try contents(of: box.mainContext)
-        say("fresh sees \(seen)")
-        say("main sees \(seenByMain)")
-    }
-
-    func test_full_refetch_star() throws { try run(.refetch, .star, readOnly: false) }
-    func test_full_refetch_bin() throws { try run(.refetch, .bin, readOnly: false) }
-    func test_full_refetch_add() throws { try run(.refetch, .add, readOnly: false) }
-    func test_full_refetch_edit() throws { try run(.refetch, .edit, readOnly: false) }
-    func test_full_refetch_rename() throws { try run(.refetch, .rename, readOnly: false) }
-    func test_full_refetch_deleteTag() throws { try run(.refetch, .deleteTag, readOnly: false) }
-    func test_full_refetch_merge() throws { try run(.refetch, .merge, readOnly: false) }
-    func test_full_refetch_empty() throws { try run(.refetch, .empty, readOnly: false) }
-    func test_full_remind_star() throws { try run(.remind, .star, readOnly: false) }
-    func test_full_remind_bin() throws { try run(.remind, .bin, readOnly: false) }
-    func test_full_remind_add() throws { try run(.remind, .add, readOnly: false) }
-    func test_full_remind_edit() throws { try run(.remind, .edit, readOnly: false) }
-    func test_full_remind_rename() throws { try run(.remind, .rename, readOnly: false) }
-    func test_full_remind_deleteTag() throws { try run(.remind, .deleteTag, readOnly: false) }
-    func test_full_remind_merge() throws { try run(.remind, .merge, readOnly: false) }
-    func test_full_remind_empty() throws { try run(.remind, .empty, readOnly: false) }
-    func test_full_remove_star() throws { try run(.remove, .star, readOnly: false) }
-    func test_full_remove_bin() throws { try run(.remove, .bin, readOnly: false) }
-    func test_full_remove_add() throws { try run(.remove, .add, readOnly: false) }
-    func test_full_remove_edit() throws { try run(.remove, .edit, readOnly: false) }
-    func test_full_remove_rename() throws { try run(.remove, .rename, readOnly: false) }
-    func test_full_remove_deleteTag() throws { try run(.remove, .deleteTag, readOnly: false) }
-    func test_full_remove_merge() throws { try run(.remove, .merge, readOnly: false) }
-    func test_full_remove_empty() throws { try run(.remove, .empty, readOnly: false) }
-    func test_full_copyFirst_star() throws { try run(.copyFirst, .star, readOnly: false) }
-    func test_full_copyFirst_bin() throws { try run(.copyFirst, .bin, readOnly: false) }
-    func test_full_copyFirst_add() throws { try run(.copyFirst, .add, readOnly: false) }
-    func test_full_copyFirst_edit() throws { try run(.copyFirst, .edit, readOnly: false) }
-    func test_full_copyFirst_rename() throws { try run(.copyFirst, .rename, readOnly: false) }
-    func test_full_copyFirst_deleteTag() throws { try run(.copyFirst, .deleteTag, readOnly: false) }
-    func test_full_copyFirst_merge() throws { try run(.copyFirst, .merge, readOnly: false) }
-    func test_full_copyFirst_empty() throws { try run(.copyFirst, .empty, readOnly: false) }
-    func test_full_copyAfter_star() throws { try run(.copyAfter, .star, readOnly: false) }
-    func test_full_copyAfter_bin() throws { try run(.copyAfter, .bin, readOnly: false) }
-    func test_full_copyAfter_add() throws { try run(.copyAfter, .add, readOnly: false) }
-    func test_full_copyAfter_edit() throws { try run(.copyAfter, .edit, readOnly: false) }
-    func test_full_copyAfter_rename() throws { try run(.copyAfter, .rename, readOnly: false) }
-    func test_full_copyAfter_deleteTag() throws { try run(.copyAfter, .deleteTag, readOnly: false) }
-    func test_full_copyAfter_merge() throws { try run(.copyAfter, .merge, readOnly: false) }
-    func test_full_copyAfter_empty() throws { try run(.copyAfter, .empty, readOnly: false) }
-    func test_full_fresh_star() throws { try run(.fresh, .star, readOnly: false) }
-    func test_full_fresh_bin() throws { try run(.fresh, .bin, readOnly: false) }
-    func test_full_fresh_add() throws { try run(.fresh, .add, readOnly: false) }
-    func test_full_fresh_edit() throws { try run(.fresh, .edit, readOnly: false) }
-    func test_full_fresh_rename() throws { try run(.fresh, .rename, readOnly: false) }
-    func test_full_fresh_deleteTag() throws { try run(.fresh, .deleteTag, readOnly: false) }
-    func test_full_fresh_merge() throws { try run(.fresh, .merge, readOnly: false) }
-    func test_full_fresh_empty() throws { try run(.fresh, .empty, readOnly: false) }
-    func test_full_ask_star() throws { try run(.ask, .star, readOnly: false) }
-    func test_full_ask_bin() throws { try run(.ask, .bin, readOnly: false) }
-    func test_full_ask_add() throws { try run(.ask, .add, readOnly: false) }
-    func test_full_ask_edit() throws { try run(.ask, .edit, readOnly: false) }
-    func test_full_ask_rename() throws { try run(.ask, .rename, readOnly: false) }
-    func test_full_ask_deleteTag() throws { try run(.ask, .deleteTag, readOnly: false) }
-    func test_full_ask_merge() throws { try run(.ask, .merge, readOnly: false) }
-    func test_full_ask_empty() throws { try run(.ask, .empty, readOnly: false) }
-    func test_locked_refetch_star() throws { try run(.refetch, .star, readOnly: true) }
-    func test_locked_refetch_bin() throws { try run(.refetch, .bin, readOnly: true) }
-    func test_locked_refetch_add() throws { try run(.refetch, .add, readOnly: true) }
-    func test_locked_refetch_edit() throws { try run(.refetch, .edit, readOnly: true) }
-    func test_locked_refetch_rename() throws { try run(.refetch, .rename, readOnly: true) }
-    func test_locked_refetch_deleteTag() throws { try run(.refetch, .deleteTag, readOnly: true) }
-    func test_locked_refetch_merge() throws { try run(.refetch, .merge, readOnly: true) }
-    func test_locked_refetch_empty() throws { try run(.refetch, .empty, readOnly: true) }
-    func test_locked_remind_star() throws { try run(.remind, .star, readOnly: true) }
-    func test_locked_remind_bin() throws { try run(.remind, .bin, readOnly: true) }
-    func test_locked_remind_add() throws { try run(.remind, .add, readOnly: true) }
-    func test_locked_remind_edit() throws { try run(.remind, .edit, readOnly: true) }
-    func test_locked_remind_rename() throws { try run(.remind, .rename, readOnly: true) }
-    func test_locked_remind_deleteTag() throws { try run(.remind, .deleteTag, readOnly: true) }
-    func test_locked_remind_merge() throws { try run(.remind, .merge, readOnly: true) }
-    func test_locked_remind_empty() throws { try run(.remind, .empty, readOnly: true) }
-    func test_locked_remove_star() throws { try run(.remove, .star, readOnly: true) }
-    func test_locked_remove_bin() throws { try run(.remove, .bin, readOnly: true) }
-    func test_locked_remove_add() throws { try run(.remove, .add, readOnly: true) }
-    func test_locked_remove_edit() throws { try run(.remove, .edit, readOnly: true) }
-    func test_locked_remove_rename() throws { try run(.remove, .rename, readOnly: true) }
-    func test_locked_remove_deleteTag() throws { try run(.remove, .deleteTag, readOnly: true) }
-    func test_locked_remove_merge() throws { try run(.remove, .merge, readOnly: true) }
-    func test_locked_remove_empty() throws { try run(.remove, .empty, readOnly: true) }
-    func test_locked_copyFirst_star() throws { try run(.copyFirst, .star, readOnly: true) }
-    func test_locked_copyFirst_bin() throws { try run(.copyFirst, .bin, readOnly: true) }
-    func test_locked_copyFirst_add() throws { try run(.copyFirst, .add, readOnly: true) }
-    func test_locked_copyFirst_edit() throws { try run(.copyFirst, .edit, readOnly: true) }
-    func test_locked_copyFirst_rename() throws { try run(.copyFirst, .rename, readOnly: true) }
-    func test_locked_copyFirst_deleteTag() throws { try run(.copyFirst, .deleteTag, readOnly: true) }
-    func test_locked_copyFirst_merge() throws { try run(.copyFirst, .merge, readOnly: true) }
-    func test_locked_copyFirst_empty() throws { try run(.copyFirst, .empty, readOnly: true) }
-    func test_locked_copyAfter_star() throws { try run(.copyAfter, .star, readOnly: true) }
-    func test_locked_copyAfter_bin() throws { try run(.copyAfter, .bin, readOnly: true) }
-    func test_locked_copyAfter_add() throws { try run(.copyAfter, .add, readOnly: true) }
-    func test_locked_copyAfter_edit() throws { try run(.copyAfter, .edit, readOnly: true) }
-    func test_locked_copyAfter_rename() throws { try run(.copyAfter, .rename, readOnly: true) }
-    func test_locked_copyAfter_deleteTag() throws { try run(.copyAfter, .deleteTag, readOnly: true) }
-    func test_locked_copyAfter_merge() throws { try run(.copyAfter, .merge, readOnly: true) }
-    func test_locked_copyAfter_empty() throws { try run(.copyAfter, .empty, readOnly: true) }
-    func test_locked_fresh_star() throws { try run(.fresh, .star, readOnly: true) }
-    func test_locked_fresh_bin() throws { try run(.fresh, .bin, readOnly: true) }
-    func test_locked_fresh_add() throws { try run(.fresh, .add, readOnly: true) }
-    func test_locked_fresh_edit() throws { try run(.fresh, .edit, readOnly: true) }
-    func test_locked_fresh_rename() throws { try run(.fresh, .rename, readOnly: true) }
-    func test_locked_fresh_deleteTag() throws { try run(.fresh, .deleteTag, readOnly: true) }
-    func test_locked_fresh_merge() throws { try run(.fresh, .merge, readOnly: true) }
-    func test_locked_fresh_empty() throws { try run(.fresh, .empty, readOnly: true) }
+    func test_full_plain_star() throws { try run(.plain, .star, readOnly: false) }
+    func test_full_plain_bin() throws { try run(.plain, .bin, readOnly: false) }
+    func test_full_plain_add() throws { try run(.plain, .add, readOnly: false) }
+    func test_full_plain_edit() throws { try run(.plain, .edit, readOnly: false) }
+    func test_full_plain_rename() throws { try run(.plain, .rename, readOnly: false) }
+    func test_full_plain_deleteTag() throws { try run(.plain, .deleteTag, readOnly: false) }
+    func test_full_plain_merge() throws { try run(.plain, .merge, readOnly: false) }
+    func test_full_plain_empty() throws { try run(.plain, .empty, readOnly: false) }
+    func test_full_read_star() throws { try run(.read, .star, readOnly: false) }
+    func test_full_read_bin() throws { try run(.read, .bin, readOnly: false) }
+    func test_full_read_add() throws { try run(.read, .add, readOnly: false) }
+    func test_full_read_edit() throws { try run(.read, .edit, readOnly: false) }
+    func test_full_read_rename() throws { try run(.read, .rename, readOnly: false) }
+    func test_full_read_deleteTag() throws { try run(.read, .deleteTag, readOnly: false) }
+    func test_full_read_merge() throws { try run(.read, .merge, readOnly: false) }
+    func test_full_read_empty() throws { try run(.read, .empty, readOnly: false) }
+    func test_full_readTwice_star() throws { try run(.readTwice, .star, readOnly: false) }
+    func test_full_readTwice_bin() throws { try run(.readTwice, .bin, readOnly: false) }
+    func test_full_readTwice_add() throws { try run(.readTwice, .add, readOnly: false) }
+    func test_full_readTwice_edit() throws { try run(.readTwice, .edit, readOnly: false) }
+    func test_full_readTwice_rename() throws { try run(.readTwice, .rename, readOnly: false) }
+    func test_full_readTwice_deleteTag() throws { try run(.readTwice, .deleteTag, readOnly: false) }
+    func test_full_readTwice_merge() throws { try run(.readTwice, .merge, readOnly: false) }
+    func test_full_readTwice_empty() throws { try run(.readTwice, .empty, readOnly: false) }
+    func test_full_look_star() throws { try run(.look, .star, readOnly: false) }
+    func test_full_look_bin() throws { try run(.look, .bin, readOnly: false) }
+    func test_full_look_add() throws { try run(.look, .add, readOnly: false) }
+    func test_full_look_edit() throws { try run(.look, .edit, readOnly: false) }
+    func test_full_look_rename() throws { try run(.look, .rename, readOnly: false) }
+    func test_full_look_deleteTag() throws { try run(.look, .deleteTag, readOnly: false) }
+    func test_full_look_merge() throws { try run(.look, .merge, readOnly: false) }
+    func test_full_look_empty() throws { try run(.look, .empty, readOnly: false) }
+    func test_full_lookRead_star() throws { try run(.lookRead, .star, readOnly: false) }
+    func test_full_lookRead_bin() throws { try run(.lookRead, .bin, readOnly: false) }
+    func test_full_lookRead_add() throws { try run(.lookRead, .add, readOnly: false) }
+    func test_full_lookRead_edit() throws { try run(.lookRead, .edit, readOnly: false) }
+    func test_full_lookRead_rename() throws { try run(.lookRead, .rename, readOnly: false) }
+    func test_full_lookRead_deleteTag() throws { try run(.lookRead, .deleteTag, readOnly: false) }
+    func test_full_lookRead_merge() throws { try run(.lookRead, .merge, readOnly: false) }
+    func test_full_lookRead_empty() throws { try run(.lookRead, .empty, readOnly: false) }
+    func test_full_hasRead_star() throws { try run(.hasRead, .star, readOnly: false) }
+    func test_full_hasRead_bin() throws { try run(.hasRead, .bin, readOnly: false) }
+    func test_full_hasRead_add() throws { try run(.hasRead, .add, readOnly: false) }
+    func test_full_hasRead_edit() throws { try run(.hasRead, .edit, readOnly: false) }
+    func test_full_hasRead_rename() throws { try run(.hasRead, .rename, readOnly: false) }
+    func test_full_hasRead_deleteTag() throws { try run(.hasRead, .deleteTag, readOnly: false) }
+    func test_full_hasRead_merge() throws { try run(.hasRead, .merge, readOnly: false) }
+    func test_full_hasRead_empty() throws { try run(.hasRead, .empty, readOnly: false) }
+    func test_full_process_star() throws { try run(.process, .star, readOnly: false) }
+    func test_full_process_bin() throws { try run(.process, .bin, readOnly: false) }
+    func test_full_process_add() throws { try run(.process, .add, readOnly: false) }
+    func test_full_process_edit() throws { try run(.process, .edit, readOnly: false) }
+    func test_full_process_rename() throws { try run(.process, .rename, readOnly: false) }
+    func test_full_process_deleteTag() throws { try run(.process, .deleteTag, readOnly: false) }
+    func test_full_process_merge() throws { try run(.process, .merge, readOnly: false) }
+    func test_full_process_empty() throws { try run(.process, .empty, readOnly: false) }
+    func test_full_processRead_star() throws { try run(.processRead, .star, readOnly: false) }
+    func test_full_processRead_bin() throws { try run(.processRead, .bin, readOnly: false) }
+    func test_full_processRead_add() throws { try run(.processRead, .add, readOnly: false) }
+    func test_full_processRead_edit() throws { try run(.processRead, .edit, readOnly: false) }
+    func test_full_processRead_rename() throws { try run(.processRead, .rename, readOnly: false) }
+    func test_full_processRead_deleteTag() throws { try run(.processRead, .deleteTag, readOnly: false) }
+    func test_full_processRead_merge() throws { try run(.processRead, .merge, readOnly: false) }
+    func test_full_processRead_empty() throws { try run(.processRead, .empty, readOnly: false) }
+    func test_full_lookFirst_star() throws { try run(.lookFirst, .star, readOnly: false) }
+    func test_full_lookFirst_bin() throws { try run(.lookFirst, .bin, readOnly: false) }
+    func test_full_lookFirst_add() throws { try run(.lookFirst, .add, readOnly: false) }
+    func test_full_lookFirst_edit() throws { try run(.lookFirst, .edit, readOnly: false) }
+    func test_full_lookFirst_rename() throws { try run(.lookFirst, .rename, readOnly: false) }
+    func test_full_lookFirst_deleteTag() throws { try run(.lookFirst, .deleteTag, readOnly: false) }
+    func test_full_lookFirst_merge() throws { try run(.lookFirst, .merge, readOnly: false) }
+    func test_full_lookFirst_empty() throws { try run(.lookFirst, .empty, readOnly: false) }
+    func test_full_lookFirstRead_star() throws { try run(.lookFirstRead, .star, readOnly: false) }
+    func test_full_lookFirstRead_bin() throws { try run(.lookFirstRead, .bin, readOnly: false) }
+    func test_full_lookFirstRead_add() throws { try run(.lookFirstRead, .add, readOnly: false) }
+    func test_full_lookFirstRead_edit() throws { try run(.lookFirstRead, .edit, readOnly: false) }
+    func test_full_lookFirstRead_rename() throws { try run(.lookFirstRead, .rename, readOnly: false) }
+    func test_full_lookFirstRead_deleteTag() throws { try run(.lookFirstRead, .deleteTag, readOnly: false) }
+    func test_full_lookFirstRead_merge() throws { try run(.lookFirstRead, .merge, readOnly: false) }
+    func test_full_lookFirstRead_empty() throws { try run(.lookFirstRead, .empty, readOnly: false) }
+    func test_full_processFirstRead_star() throws { try run(.processFirstRead, .star, readOnly: false) }
+    func test_full_processFirstRead_bin() throws { try run(.processFirstRead, .bin, readOnly: false) }
+    func test_full_processFirstRead_add() throws { try run(.processFirstRead, .add, readOnly: false) }
+    func test_full_processFirstRead_edit() throws { try run(.processFirstRead, .edit, readOnly: false) }
+    func test_full_processFirstRead_rename() throws { try run(.processFirstRead, .rename, readOnly: false) }
+    func test_full_processFirstRead_deleteTag() throws { try run(.processFirstRead, .deleteTag, readOnly: false) }
+    func test_full_processFirstRead_merge() throws { try run(.processFirstRead, .merge, readOnly: false) }
+    func test_full_processFirstRead_empty() throws { try run(.processFirstRead, .empty, readOnly: false) }
+    func test_full_lookAfter_star() throws { try run(.lookAfter, .star, readOnly: false) }
+    func test_full_lookAfter_bin() throws { try run(.lookAfter, .bin, readOnly: false) }
+    func test_full_lookAfter_add() throws { try run(.lookAfter, .add, readOnly: false) }
+    func test_full_lookAfter_edit() throws { try run(.lookAfter, .edit, readOnly: false) }
+    func test_full_lookAfter_rename() throws { try run(.lookAfter, .rename, readOnly: false) }
+    func test_full_lookAfter_deleteTag() throws { try run(.lookAfter, .deleteTag, readOnly: false) }
+    func test_full_lookAfter_merge() throws { try run(.lookAfter, .merge, readOnly: false) }
+    func test_full_lookAfter_empty() throws { try run(.lookAfter, .empty, readOnly: false) }
+    func test_full_twice_star() throws { try run(.twice, .star, readOnly: false) }
+    func test_full_twice_bin() throws { try run(.twice, .bin, readOnly: false) }
+    func test_full_twice_add() throws { try run(.twice, .add, readOnly: false) }
+    func test_full_twice_edit() throws { try run(.twice, .edit, readOnly: false) }
+    func test_full_twice_rename() throws { try run(.twice, .rename, readOnly: false) }
+    func test_full_twice_deleteTag() throws { try run(.twice, .deleteTag, readOnly: false) }
+    func test_full_twice_merge() throws { try run(.twice, .merge, readOnly: false) }
+    func test_full_twice_empty() throws { try run(.twice, .empty, readOnly: false) }
+    func test_full_all_star() throws { try run(.all, .star, readOnly: false) }
+    func test_full_all_bin() throws { try run(.all, .bin, readOnly: false) }
+    func test_full_all_add() throws { try run(.all, .add, readOnly: false) }
+    func test_full_all_edit() throws { try run(.all, .edit, readOnly: false) }
+    func test_full_all_rename() throws { try run(.all, .rename, readOnly: false) }
+    func test_full_all_deleteTag() throws { try run(.all, .deleteTag, readOnly: false) }
+    func test_full_all_merge() throws { try run(.all, .merge, readOnly: false) }
+    func test_full_all_empty() throws { try run(.all, .empty, readOnly: false) }
+    func test_locked_plain_star() throws { try run(.plain, .star, readOnly: true) }
+    func test_locked_plain_bin() throws { try run(.plain, .bin, readOnly: true) }
+    func test_locked_plain_add() throws { try run(.plain, .add, readOnly: true) }
+    func test_locked_plain_edit() throws { try run(.plain, .edit, readOnly: true) }
+    func test_locked_plain_rename() throws { try run(.plain, .rename, readOnly: true) }
+    func test_locked_plain_deleteTag() throws { try run(.plain, .deleteTag, readOnly: true) }
+    func test_locked_plain_merge() throws { try run(.plain, .merge, readOnly: true) }
+    func test_locked_plain_empty() throws { try run(.plain, .empty, readOnly: true) }
+    func test_locked_read_star() throws { try run(.read, .star, readOnly: true) }
+    func test_locked_read_bin() throws { try run(.read, .bin, readOnly: true) }
+    func test_locked_read_add() throws { try run(.read, .add, readOnly: true) }
+    func test_locked_read_edit() throws { try run(.read, .edit, readOnly: true) }
+    func test_locked_read_rename() throws { try run(.read, .rename, readOnly: true) }
+    func test_locked_read_deleteTag() throws { try run(.read, .deleteTag, readOnly: true) }
+    func test_locked_read_merge() throws { try run(.read, .merge, readOnly: true) }
+    func test_locked_read_empty() throws { try run(.read, .empty, readOnly: true) }
+    func test_locked_readTwice_star() throws { try run(.readTwice, .star, readOnly: true) }
+    func test_locked_readTwice_bin() throws { try run(.readTwice, .bin, readOnly: true) }
+    func test_locked_readTwice_add() throws { try run(.readTwice, .add, readOnly: true) }
+    func test_locked_readTwice_edit() throws { try run(.readTwice, .edit, readOnly: true) }
+    func test_locked_readTwice_rename() throws { try run(.readTwice, .rename, readOnly: true) }
+    func test_locked_readTwice_deleteTag() throws { try run(.readTwice, .deleteTag, readOnly: true) }
+    func test_locked_readTwice_merge() throws { try run(.readTwice, .merge, readOnly: true) }
+    func test_locked_readTwice_empty() throws { try run(.readTwice, .empty, readOnly: true) }
+    func test_locked_look_star() throws { try run(.look, .star, readOnly: true) }
+    func test_locked_look_bin() throws { try run(.look, .bin, readOnly: true) }
+    func test_locked_look_add() throws { try run(.look, .add, readOnly: true) }
+    func test_locked_look_edit() throws { try run(.look, .edit, readOnly: true) }
+    func test_locked_look_rename() throws { try run(.look, .rename, readOnly: true) }
+    func test_locked_look_deleteTag() throws { try run(.look, .deleteTag, readOnly: true) }
+    func test_locked_look_merge() throws { try run(.look, .merge, readOnly: true) }
+    func test_locked_look_empty() throws { try run(.look, .empty, readOnly: true) }
+    func test_locked_lookRead_star() throws { try run(.lookRead, .star, readOnly: true) }
+    func test_locked_lookRead_bin() throws { try run(.lookRead, .bin, readOnly: true) }
+    func test_locked_lookRead_add() throws { try run(.lookRead, .add, readOnly: true) }
+    func test_locked_lookRead_edit() throws { try run(.lookRead, .edit, readOnly: true) }
+    func test_locked_lookRead_rename() throws { try run(.lookRead, .rename, readOnly: true) }
+    func test_locked_lookRead_deleteTag() throws { try run(.lookRead, .deleteTag, readOnly: true) }
+    func test_locked_lookRead_merge() throws { try run(.lookRead, .merge, readOnly: true) }
+    func test_locked_lookRead_empty() throws { try run(.lookRead, .empty, readOnly: true) }
+    func test_locked_hasRead_star() throws { try run(.hasRead, .star, readOnly: true) }
+    func test_locked_hasRead_bin() throws { try run(.hasRead, .bin, readOnly: true) }
+    func test_locked_hasRead_add() throws { try run(.hasRead, .add, readOnly: true) }
+    func test_locked_hasRead_edit() throws { try run(.hasRead, .edit, readOnly: true) }
+    func test_locked_hasRead_rename() throws { try run(.hasRead, .rename, readOnly: true) }
+    func test_locked_hasRead_deleteTag() throws { try run(.hasRead, .deleteTag, readOnly: true) }
+    func test_locked_hasRead_merge() throws { try run(.hasRead, .merge, readOnly: true) }
+    func test_locked_hasRead_empty() throws { try run(.hasRead, .empty, readOnly: true) }
+    func test_locked_process_star() throws { try run(.process, .star, readOnly: true) }
+    func test_locked_process_bin() throws { try run(.process, .bin, readOnly: true) }
+    func test_locked_process_add() throws { try run(.process, .add, readOnly: true) }
+    func test_locked_process_edit() throws { try run(.process, .edit, readOnly: true) }
+    func test_locked_process_rename() throws { try run(.process, .rename, readOnly: true) }
+    func test_locked_process_deleteTag() throws { try run(.process, .deleteTag, readOnly: true) }
+    func test_locked_process_merge() throws { try run(.process, .merge, readOnly: true) }
+    func test_locked_process_empty() throws { try run(.process, .empty, readOnly: true) }
+    func test_locked_processRead_star() throws { try run(.processRead, .star, readOnly: true) }
+    func test_locked_processRead_bin() throws { try run(.processRead, .bin, readOnly: true) }
+    func test_locked_processRead_add() throws { try run(.processRead, .add, readOnly: true) }
+    func test_locked_processRead_edit() throws { try run(.processRead, .edit, readOnly: true) }
+    func test_locked_processRead_rename() throws { try run(.processRead, .rename, readOnly: true) }
+    func test_locked_processRead_deleteTag() throws { try run(.processRead, .deleteTag, readOnly: true) }
+    func test_locked_processRead_merge() throws { try run(.processRead, .merge, readOnly: true) }
+    func test_locked_processRead_empty() throws { try run(.processRead, .empty, readOnly: true) }
+    func test_locked_lookFirst_star() throws { try run(.lookFirst, .star, readOnly: true) }
+    func test_locked_lookFirst_bin() throws { try run(.lookFirst, .bin, readOnly: true) }
+    func test_locked_lookFirst_add() throws { try run(.lookFirst, .add, readOnly: true) }
+    func test_locked_lookFirst_edit() throws { try run(.lookFirst, .edit, readOnly: true) }
+    func test_locked_lookFirst_rename() throws { try run(.lookFirst, .rename, readOnly: true) }
+    func test_locked_lookFirst_deleteTag() throws { try run(.lookFirst, .deleteTag, readOnly: true) }
+    func test_locked_lookFirst_merge() throws { try run(.lookFirst, .merge, readOnly: true) }
+    func test_locked_lookFirst_empty() throws { try run(.lookFirst, .empty, readOnly: true) }
+    func test_locked_lookFirstRead_star() throws { try run(.lookFirstRead, .star, readOnly: true) }
+    func test_locked_lookFirstRead_bin() throws { try run(.lookFirstRead, .bin, readOnly: true) }
+    func test_locked_lookFirstRead_add() throws { try run(.lookFirstRead, .add, readOnly: true) }
+    func test_locked_lookFirstRead_edit() throws { try run(.lookFirstRead, .edit, readOnly: true) }
+    func test_locked_lookFirstRead_rename() throws { try run(.lookFirstRead, .rename, readOnly: true) }
+    func test_locked_lookFirstRead_deleteTag() throws { try run(.lookFirstRead, .deleteTag, readOnly: true) }
+    func test_locked_lookFirstRead_merge() throws { try run(.lookFirstRead, .merge, readOnly: true) }
+    func test_locked_lookFirstRead_empty() throws { try run(.lookFirstRead, .empty, readOnly: true) }
+    func test_locked_processFirstRead_star() throws { try run(.processFirstRead, .star, readOnly: true) }
+    func test_locked_processFirstRead_bin() throws { try run(.processFirstRead, .bin, readOnly: true) }
+    func test_locked_processFirstRead_add() throws { try run(.processFirstRead, .add, readOnly: true) }
+    func test_locked_processFirstRead_edit() throws { try run(.processFirstRead, .edit, readOnly: true) }
+    func test_locked_processFirstRead_rename() throws { try run(.processFirstRead, .rename, readOnly: true) }
+    func test_locked_processFirstRead_deleteTag() throws { try run(.processFirstRead, .deleteTag, readOnly: true) }
+    func test_locked_processFirstRead_merge() throws { try run(.processFirstRead, .merge, readOnly: true) }
+    func test_locked_processFirstRead_empty() throws { try run(.processFirstRead, .empty, readOnly: true) }
+    func test_locked_lookAfter_star() throws { try run(.lookAfter, .star, readOnly: true) }
+    func test_locked_lookAfter_bin() throws { try run(.lookAfter, .bin, readOnly: true) }
+    func test_locked_lookAfter_add() throws { try run(.lookAfter, .add, readOnly: true) }
+    func test_locked_lookAfter_edit() throws { try run(.lookAfter, .edit, readOnly: true) }
+    func test_locked_lookAfter_rename() throws { try run(.lookAfter, .rename, readOnly: true) }
+    func test_locked_lookAfter_deleteTag() throws { try run(.lookAfter, .deleteTag, readOnly: true) }
+    func test_locked_lookAfter_merge() throws { try run(.lookAfter, .merge, readOnly: true) }
+    func test_locked_lookAfter_empty() throws { try run(.lookAfter, .empty, readOnly: true) }
+    func test_locked_twice_star() throws { try run(.twice, .star, readOnly: true) }
+    func test_locked_twice_bin() throws { try run(.twice, .bin, readOnly: true) }
+    func test_locked_twice_add() throws { try run(.twice, .add, readOnly: true) }
+    func test_locked_twice_edit() throws { try run(.twice, .edit, readOnly: true) }
+    func test_locked_twice_rename() throws { try run(.twice, .rename, readOnly: true) }
+    func test_locked_twice_deleteTag() throws { try run(.twice, .deleteTag, readOnly: true) }
+    func test_locked_twice_merge() throws { try run(.twice, .merge, readOnly: true) }
+    func test_locked_twice_empty() throws { try run(.twice, .empty, readOnly: true) }
+    func test_locked_all_star() throws { try run(.all, .star, readOnly: true) }
+    func test_locked_all_bin() throws { try run(.all, .bin, readOnly: true) }
+    func test_locked_all_add() throws { try run(.all, .add, readOnly: true) }
+    func test_locked_all_edit() throws { try run(.all, .edit, readOnly: true) }
+    func test_locked_all_rename() throws { try run(.all, .rename, readOnly: true) }
+    func test_locked_all_deleteTag() throws { try run(.all, .deleteTag, readOnly: true) }
+    func test_locked_all_merge() throws { try run(.all, .merge, readOnly: true) }
+    func test_locked_all_empty() throws { try run(.all, .empty, readOnly: true) }
 }

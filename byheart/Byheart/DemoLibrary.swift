@@ -7,14 +7,15 @@ import SwiftUI
 /// Sample quotes in memory, for UI tests and screenshots. Launch with `-demo` or `-demo-empty`,
 /// add `-demo-backup-due` to see the reminder, `-demo-new` for a quote of the day that is not in the library,
 /// `-demo-long` for a ninth quote that is too long for a square picture, and `-demo-refusing` to have
-/// every other save turned down, so each change fails once and works when it is tried again.
+/// every other save turned down, so each change fails once and works when it is tried again. That also
+/// turns down every notification.
 enum DemoLibrary {
     static var isRequested: Bool { !Set(["-demo", "-demo-empty"]).isDisjoint(with: arguments) }
     private static var arguments: [String] { ProcessInfo.processInfo.arguments }
 
     @MainActor
     static func open() throws -> ModelContainer {
-        let container = try ByheartStore.open(.inMemory)
+        let container = try arguments.contains("-demo-refusing") ? onDisk() : ByheartStore.open(.inMemory)
         resetSettings()
         guard arguments.contains("-demo") else { return container }
         let library = Library(container.mainContext)
@@ -30,14 +31,20 @@ enum DemoLibrary {
         if arguments.contains("-demo-refusing") {
             Library.save = { context in
                 isRefusing.toggle()
-                if isRefusing { throw CocoaError(.fileWriteOutOfSpace) }
-                try context.save()
+                if isRefusing { try context.saveOnFullDisk() } else { try context.save() }
             }
+            DailyQuote.isTurnedDown = true
         }
         return container
     }
 
     @MainActor private static var isRefusing = false
+
+    /// What is only in memory has no disk that can fill up.
+    private static func onDisk() throws -> ModelContainer {
+        let file = URL.temporaryDirectory.appending(path: "\(UUID()).store")
+        return try ModelContainer(for: Quote.self, Tag.self, configurations: ModelConfiguration(url: file, cloudKitDatabase: .none))
+    }
 
     /// Every launch starts the same way, except for the theme, which a test expects to be remembered.
     @MainActor

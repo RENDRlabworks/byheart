@@ -220,7 +220,7 @@ final class ByheartUITests: XCTestCase {
     }
 
     private func waitForProblem(_ text: String) {
-        let problem = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", text)).firstMatch
+        let problem = app.staticTexts["\(text) Your iPhone is out of storage."].firstMatch
         XCTAssertTrue(problem.waitForExistence(timeout: 5), "Expected \(text)")
     }
 
@@ -402,14 +402,7 @@ final class ByheartUITests: XCTestCase {
         app.buttons["Back"].firstMatch.tap()
 
         openSettings()
-        flip("daily-notifies")
-        // iOS asks only the first time.
-        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"]
-        if allow.waitForExistence(timeout: 10) {
-            snap("daily-question")
-            allow.tap()
-        }
-        XCTAssertTrue(field("daily-time").waitForExistence(timeout: 10), "The notification did not stay on")
+        turnOnNotification()
         // Off and on again, so the real queue has to remove them and take them back.
         flip("daily-notifies")
         XCTAssertTrue(field("daily-time").waitForNonExistence(timeout: 5))
@@ -422,6 +415,28 @@ final class ByheartUITests: XCTestCase {
         app.buttons["Back"].firstMatch.tap()
         waitForCount("8 quotes")
         XCTAssertFalse(card.exists)
+    }
+
+    /// From Settings.
+    private func turnOnNotification() {
+        flip("daily-notifies")
+        // iOS asks only the first time.
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"]
+        if allow.waitForExistence(timeout: 10) {
+            snap("daily-question")
+            allow.tap()
+        }
+        XCTAssertTrue(field("daily-time").waitForExistence(timeout: 10), "The notification did not stay on")
+    }
+
+    func testSayingThatNotificationsAreMissing() {
+        launch("-demo", "-demo-refusing")
+        openSettings()
+        turnOnNotification()
+        XCTAssertTrue(app.staticTexts["Some of the coming notifications could not be set."].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Try again"].exists)
+        sleep(1)
+        snap("failed-notifications")
     }
 
     func testNewQuotes() {

@@ -6,12 +6,14 @@ import XCTest
 /// What is left after a save that did not work, and whether trying again is safe.
 @MainActor
 final class RefusedSaveTests: XCTestCase {
+    private var file: URL!
     private var container: ModelContainer!
     private var library: Library!
 
     override func setUp() async throws {
-        container = try ByheartStore.open(.inMemory)
-        library = Library(container.mainContext)
+        // On disk, because a library in memory has nothing that can fill up.
+        file = URL.temporaryDirectory.appending(path: "\(UUID()).store")
+        try open()
         try library.add(QuoteDraft(text: "One", tags: ["life", "work"]))
         try library.add(QuoteDraft(text: "Two", author: "Ann", tags: ["work"]))
         try library.delete(library.add(QuoteDraft(text: "Three", tags: ["work"])))
@@ -21,10 +23,26 @@ final class RefusedSaveTests: XCTestCase {
         Library.save = { try $0.save() }
     }
 
+    private func open(allowsSave: Bool = true) throws {
+        container = try ModelContainer(
+            for: Quote.self, Tag.self, configurations: ModelConfiguration(url: file, allowsSave: allowsSave, cloudKitDatabase: .none)
+        )
+        library = Library(container.mainContext)
+    }
+
     private struct Row: Equatable {
         let text, author: String
         let tags: [String]
         let isFavorite, isDeleted: Bool
+
+        @MainActor
+        init(_ quote: Quote) {
+            text = quote.text
+            author = quote.author
+            tags = quote.sortedTags.map { "\($0.name) \($0.colorHex)" }
+            isFavorite = quote.isFavorite
+            isDeleted = quote.dateDeleted != nil
+        }
     }
 
     private struct Contents: Equatable {
@@ -34,31 +52,39 @@ final class RefusedSaveTests: XCTestCase {
 
     private func contents(of context: ModelContext) throws -> Contents {
         Contents(
-            rows: try context.fetch(FetchDescriptor<Quote>(sortBy: [SortDescriptor(\.text)])).map {
-                Row(text: $0.text, author: $0.author, tags: $0.sortedTags.map(\.name), isFavorite: $0.isFavorite, isDeleted: $0.dateDeleted != nil)
-            },
+            rows: try context.fetch(FetchDescriptor<Quote>(sortBy: [SortDescriptor(\.text)])).map(Row.init),
             tags: try context.fetch(FetchDescriptor<Tag>()).map { "\($0.name) \($0.colorHex)" }.sorted()
         )
     }
 
     private func quote(_ text: String) throws -> Quote {
-        try XCTUnwrap(container.mainContext.fetch(FetchDescriptor<Quote>()).first { $0.text == text })
+        let quotes = try container.mainContext.fetch(FetchDescriptor<Quote>())
+        return try XCTUnwrap(quotes.first { $0.text == text })
     }
 
     private func tag(_ name: String) throws -> Tag {
         try XCTUnwrap(try library.tag(named: name))
     }
 
-    /// Makes the change while saving fails, and then twice while it works.
+    /// Makes the change, which has to fail and leave nothing behind.
+    private func checkRefused(_ change: () throws -> Void, line: UInt) throws {
+        let context = container.mainContext
+        let before = try contents(of: context)
+        let onScreen = try context.fetch(FetchDescriptor<Quote>(sortBy: [SortDescriptor(\.text)]))
+        XCTAssertThrowsError(try change(), line: line)
+        XCTAssertEqual(onScreen.map(Row.init), before.rows, "Still on screen, but not saved", line: line)
+        XCTAssertEqual(try contents(of: context), before, "Read again, but not saved", line: line)
+        XCTAssertEqual(try contents(of: ModelContext(container)), before, line: line)
+        XCTAssertFalse(context.hasChanges, "Something is still waiting to be saved", line: line)
+    }
+
+    /// Makes the change on a full disk, and then twice when there is room again.
     private func check(_ change: () throws -> Void, line: UInt = #line) throws {
         let context = container.mainContext
         let before = try contents(of: context)
-        Library.save = { _ in throw CocoaError(.fileWriteOutOfSpace) }
-        XCTAssertThrowsError(try change(), line: line)
+        Library.save = { try $0.saveOnFullDisk() }
+        try checkRefused(change, line: line)
         Library.save = { try $0.save() }
-        XCTAssertFalse(context.hasChanges, "Something is still waiting to be saved", line: line)
-        XCTAssertEqual(try contents(of: context), before, "The app shows something that was not saved", line: line)
-        XCTAssertEqual(try contents(of: ModelContext(container)), before, line: line)
 
         try change()
         let after = try contents(of: context)
@@ -68,17 +94,13 @@ final class RefusedSaveTests: XCTestCase {
         XCTAssertEqual(try contents(of: context), after, "Twice is not the same as once", line: line)
     }
 
+    private let new = CatalogQuote(id: UUID(), text: "Four", author: "Bea", source: "A Book", topics: [])
+    private let edited = QuoteDraft(text: "Two", author: "Bea", tags: ["life", "calm"])
+
     func testAFavorite() throws {
         let quote = try quote("One")
         try check { try library.setFavorite(true, for: quote) }
         XCTAssertTrue(quote.isFavorite)
-    }
-
-    func testAStarThatIsOnScreen() throws {
-        let quote = try quote("One")
-        Library.save = { _ in throw CocoaError(.fileWriteOutOfSpace) }
-        XCTAssertThrowsError(try library.setFavorite(true, for: quote))
-        XCTAssertFalse(quote.isFavorite, "Read before anything is fetched again")
     }
 
     func testDeletingAndPuttingBack() throws {
@@ -92,13 +114,12 @@ final class RefusedSaveTests: XCTestCase {
     }
 
     func testAddingANewQuote() throws {
-        let new = CatalogQuote(id: UUID(), text: "Four", author: "Bea", source: "A Book", topics: [])
         try check { try library.add(new, tags: ["life", "calm"]) }
     }
 
     func testEditing() throws {
         let quote = try quote("Two")
-        try check { try library.update(quote, with: QuoteDraft(text: "Two!", author: "Bea", tags: ["life", "calm"])) }
+        try check { try library.update(quote, with: edited) }
     }
 
     func testRenamingATag() throws {
@@ -116,30 +137,43 @@ final class RefusedSaveTests: XCTestCase {
         try check { try library.merge(work, into: life) }
     }
 
-    /// The others only act as if saving failed. Here the store itself says no.
+    func testImporting() throws {
+        let backup = Backup(
+            tags: [Backup.Tag(name: "calm", color: "d73a4a")],
+            quotes: [Backup.Quote(id: UUID(), text: "Five", author: "", source: "", page: "", note: "", tags: ["calm", "life"], dateAdded: .now, favorite: true)]
+        )
+        try check { _ = try library.restore(backup) }
+    }
+
+    /// One after the other, because what the first leaves behind could trip up the next.
     func testAStoreThatCanOnlyBeRead() throws {
-        let url = URL.temporaryDirectory.appending(path: "\(UUID()).store")
-        let schema = Schema([Quote.self, Tag.self])
-        func open(allowsSave: Bool) throws -> ModelContainer {
-            try ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, url: url, allowsSave: allowsSave, cloudKitDatabase: .none))
+        container = nil
+        library = nil
+        try open(allowsSave: false)
+        let one = try quote("One"), two = try quote("Two"), life = try tag("life"), work = try tag("work")
+        try checkRefused({ try library.setFavorite(true, for: one) }, line: #line)
+        try checkRefused({ try library.delete(one) }, line: #line)
+        try checkRefused({ try library.add(new, tags: ["life", "calm"]) }, line: #line)
+        try checkRefused({ try library.update(two, with: edited) }, line: #line)
+        try checkRefused({ try library.update(work, name: "labour", colorHex: "d73a4a") }, line: #line)
+        try checkRefused({ try library.merge(work, into: life) }, line: #line)
+        try checkRefused({ try library.delete(work) }, line: #line)
+        try checkRefused({ try library.emptyTrash(onlyExpired: false) }, line: #line)
+        XCTAssertNil(try library.duplicate(of: "Four"), "A quote that was never saved counts as a duplicate")
+    }
+
+    func testOnlyAReasonThatHelpsIsGiven() {
+        func text(_ domain: String, _ code: Int, _ info: [String: Any] = [:]) -> String {
+            SaveFailure.text("Not saved.", NSError(domain: domain, code: code, userInfo: info))
         }
-        try autoreleasepool {
-            let writable = try open(allowsSave: true)
-            try Library(writable.mainContext).add(QuoteDraft(text: "One", tags: ["life"]))
-        }
-        let locked = try open(allowsSave: false), library = Library(locked.mainContext)
-        let before = try contents(of: locked.mainContext)
-        let quote = try XCTUnwrap(locked.mainContext.fetch(Library.newestFirst).first)
-        let tag = try XCTUnwrap(try library.tag(named: "life"))
-        for (name, change) in [
-            ("favorite", { try library.setFavorite(true, for: quote) }),
-            ("delete", { try library.delete(quote) }),
-            ("add", { try library.add(QuoteDraft(text: "Two", tags: ["work"])) }),
-            ("delete tag", { try library.delete(tag) }),
-        ] as [(String, () throws -> Void)] {
-            XCTAssertThrowsError(try change(), name)
-            XCTAssertFalse(locked.mainContext.hasChanges, name)
-            XCTAssertEqual(try contents(of: locked.mainContext), before, name)
-        }
+        let sqlite = "NSSQLiteErrorDomain", full = "Not saved. Your iPhone is out of storage."
+        XCTAssertEqual(text(sqlite, 13), full)
+        XCTAssertEqual(text(NSCocoaErrorDomain, 256, [sqlite: 13]), full)
+        XCTAssertEqual(text(NSCocoaErrorDomain, 640), full)
+        XCTAssertEqual(text(NSCocoaErrorDomain, 512, [NSUnderlyingErrorKey: NSError(domain: NSPOSIXErrorDomain, code: 28)]), full)
+        // These come from a store that is read only, and from one whose files could not be written.
+        XCTAssertEqual(text(NSCocoaErrorDomain, 513), "Not saved.")
+        XCTAssertEqual(text(NSCocoaErrorDomain, 256, [sqlite: 4618]), "Not saved.")
+        XCTAssertEqual(text(sqlite, 778), "Not saved.")
     }
 }
