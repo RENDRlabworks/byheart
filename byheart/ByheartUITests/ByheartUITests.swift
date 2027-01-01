@@ -877,6 +877,32 @@ final class ByheartUITests: XCTestCase {
         XCTAssertTrue(app.buttons["topic-calm"].isSelected)
         sleep(1)
         snap("\(mode)-12-topics")
+
+        launch("-demo", "-demo-refusing")
+        waitForCount("8 quotes")
+        app.buttons["daily-favorite"].tap()
+        waitForProblem("This favorite could not be changed.")
+        sleep(1)
+        snap("\(mode)-15-failed-list")
+        openQuoteAndFailToChangeIt(works: 1)
+        snap("\(mode)-16-failed-quote")
+    }
+
+    /// Changes the favorite until that is turned down, which is the first time or right after one that works.
+    private func openQuoteAndFailToChangeIt(works: Int) {
+        // At the largest sizes the quote of the day can push the list off the screen.
+        if !rows.firstMatch.isHittable { app.swipeUp() }
+        rows.firstMatch.tap()
+        let star = app.navigationBars.buttons.matching(NSPredicate(format: "label ENDSWITH[c] 'favorite'")).firstMatch
+        XCTAssertTrue(star.waitForExistence(timeout: 5))
+        for _ in 0..<works {
+            let label = star.label
+            star.tap()
+            wait(for: [expectation(for: NSPredicate(format: "label != %@", label), evaluatedWith: star)], timeout: 5)
+        }
+        star.tap()
+        waitForProblem("This favorite could not be changed.")
+        sleep(1)
     }
 
     /// Looks at one pixel of bare canvas in the left margin.
@@ -908,5 +934,12 @@ final class ByheartUITests: XCTestCase {
         snap("large-3-share")
         XCTAssertGreaterThan(picture.frame.height, 200, "Too small to see")
         XCTAssertTrue(app.buttons["Share image"].isHittable)
+
+        app.launchArguments.append("-demo-refusing")
+        app.launch()
+        waitForCount("8 quotes")
+        openQuoteAndFailToChangeIt(works: 0)
+        snap("large-4-failed")
+        XCTAssertTrue(app.buttons["Try again"].isHittable)
     }
 }
