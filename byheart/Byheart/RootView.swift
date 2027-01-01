@@ -98,7 +98,7 @@ struct RootView: View {
             QuoteScreen(id: id, new: new, topics: new.map(daily.catalog.topicNames) ?? [], add: add, share: { sharing = $0 }) { act(.delete, $0) }
         case .tags: TagListScreen()
         case .tag(let id): TagScreen(id: id)
-        case .settings: SettingsScreen(theme: theme, topicCount: daily.catalog.topics.count, refreshDaily: refreshDaily)
+        case .settings: SettingsScreen(theme: theme, daily: daily, refreshDaily: refreshDaily)
         case .transfer: TransferScreen()
         case .themes: ThemeScreen(selection: $theme)
         case .trash: TrashScreen()

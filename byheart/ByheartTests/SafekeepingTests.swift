@@ -164,7 +164,7 @@ final class SafekeepingTests: XCTestCase {
         let daily = DailyQuote(defaults: settings)
         daily.refresh(container.mainContext, now: morning)
         let today = try XCTUnwrap(daily.today)
-        let requests = daily.requests(container.mainContext, now: morning)
+        let requests = try daily.requests(container.mainContext, now: morning)
         XCTAssertEqual(requests.count, DailyQuote.daysAhead)
         let first = requests[0]
         XCTAssertEqual(first.content.userInfo[DailyQuote.quoteKey] as? String, today.uuidString)
@@ -176,10 +176,10 @@ final class SafekeepingTests: XCTestCase {
         let reopened = DailyQuote(defaults: settings)
         reopened.refresh(container.mainContext, now: night)
         XCTAssertEqual(reopened.today, today)
-        XCTAssertEqual(reopened.requests(container.mainContext, now: night).count, DailyQuote.daysAhead - 1, "Today's time has passed")
+        XCTAssertEqual(try reopened.requests(container.mainContext, now: night).count, DailyQuote.daysAhead - 1, "Today's time has passed")
 
         settings.set(false, forKey: DailyQuote.notifiesKey)
-        XCTAssertEqual(daily.requests(container.mainContext, now: morning).count, 0)
+        XCTAssertEqual(try daily.requests(container.mainContext, now: morning).count, 0)
     }
 
     func testADeletedQuoteIsNeverTheQuoteOfTheDay() throws {
@@ -193,7 +193,7 @@ final class SafekeepingTests: XCTestCase {
         daily.refresh(container.mainContext, now: now)
         XCTAssertNotNil(daily.today)
         XCTAssertNotEqual(daily.today, gone)
-        XCTAssertFalse(daily.requests(container.mainContext, now: now).contains { $0.content.userInfo[DailyQuote.quoteKey] as? String == gone.uuidString })
+        XCTAssertFalse(try daily.requests(container.mainContext, now: now).contains { $0.content.userInfo[DailyQuote.quoteKey] as? String == gone.uuidString })
     }
 
     /// The widget reads what the app left, so that has to follow every change, and iOS only draws a widget so often.
@@ -247,7 +247,7 @@ final class SafekeepingTests: XCTestCase {
         let daily = DailyQuote(defaults: settings, catalog: collection)
         daily.refresh(container.mainContext, now: now)
         let new = try XCTUnwrap(daily.today.flatMap(daily.catalog.quote), "New quotes are what you get at first")
-        XCTAssertEqual(daily.requests(container.mainContext, now: now).last?.content.title, "Quote of the day")
+        XCTAssertEqual(try daily.requests(container.mainContext, now: now).last?.content.title, "Quote of the day")
 
         let added = try library.add(new, tags: ["time"])
         XCTAssertEqual(added.uuid, new.id)
@@ -283,7 +283,7 @@ final class SafekeepingTests: XCTestCase {
     /// Every quote that waits for the widget or as a notification.
     private func waiting(_ daily: DailyQuote, _ settings: UserDefaults) throws -> Set<UUID> {
         let pages = try XCTUnwrap(DailyPages.saved(in: settings)).pages.map(\.id)
-        let notified = daily.requests(container.mainContext, now: now).compactMap {
+        let notified = try daily.requests(container.mainContext, now: now).compactMap {
             ($0.content.userInfo[DailyQuote.quoteKey] as? String).flatMap(UUID.init(uuidString:))
         }
         return Set(pages + notified)

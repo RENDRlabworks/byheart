@@ -8,7 +8,7 @@ struct SettingsScreen: View {
     @Environment(\.byheartPalette) private var palette
     @Environment(\.openURL) private var openURL
     let theme: ByheartTheme
-    let topicCount: Int
+    let daily: DailyQuote
     let refreshDaily: () -> Void
 
     @Query(Library.recentlyDeleted) private var deleted: [Quote]
@@ -33,6 +33,7 @@ struct SettingsScreen: View {
                     toggle("Daily notification", isOn: $notifies).accessibilityIdentifier("daily-notifies")
                     if notifies { timePicker }
                     if isRefused { refusal }
+                    if notifies, !isRefused, daily.missesNotifications { incomplete }
                     link("Widgets", "", to: .widgets)
                 }
                 section("Library") {
@@ -136,15 +137,23 @@ struct SettingsScreen: View {
     }
 
     private var refusal: some View {
+        problem("Notifications are off for Byheart. Turn them on in your iPhone\u{2019}s settings, then try again.", "Open iPhone settings") {
+            if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }
+        }
+    }
+
+    private var incomplete: some View {
+        problem("Some of the coming notifications could not be set.", "Try again", action: refreshDaily)
+    }
+
+    private func problem(_ text: String, _ button: String, action: @escaping () -> Void) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Notifications are off for Byheart. Turn them on in your iPhone\u{2019}s settings, then try again.")
+            Text(text)
                 .font(.geist(14))
                 .lineSpacing(2)
                 .foregroundStyle(palette.textMuted)
-            Button("Open iPhone settings") {
-                if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }
-            }
-            .buttonStyle(PrimerButtonStyle())
+            Button(button, action: action)
+                .buttonStyle(PrimerButtonStyle())
         }
         .settingsRow()
         .overlay(alignment: .top) { Hairline() }
@@ -164,7 +173,7 @@ struct SettingsScreen: View {
         }
     }
 
-    private var topicsLabel: String { topics.ids.isEmpty ? "All" : "\(topics.ids.count) of \(topicCount)" }
+    private var topicsLabel: String { topics.ids.isEmpty ? "All" : "\(topics.ids.count) of \(daily.catalog.topics.count)" }
 
     private var lastExportLabel: String {
         guard let date = Date(stamp: lastExport) else { return "Never exported" }

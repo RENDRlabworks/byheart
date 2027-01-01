@@ -22,6 +22,8 @@ public final class DailyQuote {
     public nonisolated static let quoteKey = "quote"
     /// What iOS knows the widget by. Changing it would remove the widget from everyone's Home Screen.
     public nonisolated static let widgetKind = "DailyQuote"
+    /// How the identifiers of its notifications start, which is all that sets them apart from other kinds.
+    private static let notificationPrefix = "daily-"
     /// More than the largest widget can show.
     private static let widgetText = 700
     /// iOS keeps at most 64 waiting notifications. Opening the app fills these up again.
@@ -32,13 +34,22 @@ public final class DailyQuote {
     public var catalog: Catalog
     private let defaults: UserDefaults
     private let pagesChanged: @MainActor () -> Void
+    let notifications: NotificationSchedule
 
-    public init(
+    public convenience init(
         defaults: UserDefaults? = nil, catalog: Catalog = Catalog(), pagesChanged: @escaping @MainActor () -> Void = DailyQuote.reloadWidget
+    ) {
+        self.init(defaults: defaults, catalog: catalog, queue: SystemNotificationQueue(), pagesChanged: pagesChanged)
+    }
+
+    init(
+        defaults: UserDefaults? = nil, catalog: Catalog = Catalog(), queue: any NotificationQueue,
+        pagesChanged: @escaping @MainActor () -> Void = DailyQuote.reloadWidget
     ) {
         self.defaults = defaults ?? ByheartTheme.defaults
         self.catalog = catalog
         self.pagesChanged = pagesChanged
+        notifications = NotificationSchedule(prefix: Self.notificationPrefix, queue: queue)
     }
 
     /// Has the widget drawn again, after a change to its quotes or colours.
@@ -98,16 +109,23 @@ public final class DailyQuote {
         refresh(context, now: now)
     }
 
-    /// Replaces every waiting notification, so edits, deletions and a new time all take effect.
+    /// Whether iOS turned down some of the coming notifications.
+    public var missesNotifications: Bool { notifications.isIncomplete }
+
+    /// Replaces its own waiting notifications, so edits, deletions and a new time all take effect.
     public func schedule(_ context: ModelContext, now: Date = .now) {
-        let center = UNUserNotificationCenter.current()
-        center.removeAllPendingNotificationRequests()
-        for request in requests(context, now: now) { center.add(request) }
+        schedule { try requests(context, now: now) }
     }
 
-    func requests(_ context: ModelContext, now: Date) -> [UNNotificationRequest] {
-        guard defaults.bool(forKey: Self.notifiesKey), let quotes = try? context.fetch(Library.newestFirst) else { return [] }
-        let texts = texts(quotes)
+    /// Without an answer from the store, keeps what is waiting.
+    func schedule(_ requests: () throws -> [UNNotificationRequest]) {
+        guard let wanted = try? requests() else { return }
+        notifications.replace(with: wanted)
+    }
+
+    func requests(_ context: ModelContext, now: Date) throws -> [UNNotificationRequest] {
+        guard defaults.bool(forKey: Self.notifiesKey) else { return [] }
+        let texts = texts(try context.fetch(Library.newestFirst))
         let minutes = defaults.object(forKey: Self.minutesKey) as? Int ?? Self.defaultMinutes
         let calendar = DailyPlan.calendar()
         return plan.picks.sorted { $0.key < $1.key }.compactMap { day, id in
@@ -119,7 +137,7 @@ public final class DailyQuote {
             content.userInfo = [Self.quoteKey: id.uuidString]
             let moment = calendar.dateComponents([.calendar, .year, .month, .day, .hour, .minute], from: date)
             return UNNotificationRequest(
-                identifier: "daily-\(day)", content: content,
+                identifier: Self.notificationPrefix + "\(day)", content: content,
                 trigger: UNCalendarNotificationTrigger(dateMatching: moment, repeats: false)
             )
         }

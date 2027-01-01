@@ -256,6 +256,13 @@ final class ByheartUITests: XCTestCase {
             allow.tap()
         }
         XCTAssertTrue(field("daily-time").waitForExistence(timeout: 10), "The notification did not stay on")
+        // Off and on again, so the real queue has to remove them and take them back.
+        flip("daily-notifies")
+        XCTAssertTrue(field("daily-time").waitForNonExistence(timeout: 5))
+        flip("daily-notifies")
+        XCTAssertTrue(field("daily-time").waitForExistence(timeout: 10))
+        sleep(2)
+        XCTAssertFalse(app.buttons["Try again"].exists, "iOS turned some of them down")
         snap("settings-daily")
         flip("daily-shown")
         app.buttons["Back"].firstMatch.tap()
