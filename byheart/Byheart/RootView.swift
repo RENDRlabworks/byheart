@@ -26,6 +26,8 @@ struct RootView: View {
     @State private var daily = DailyQuote(catalog: CatalogFile.atLaunch)
     @State private var voice = Self.makeVoice()
     @State private var toast: Toast?
+    /// From a tag that was being edited, shown on the list it leaves for.
+    @State private var tagProblem: Problem?
     @State private var isAdding = false
     @State private var editing: Quote?
     @State private var sharing: SharedQuote?
@@ -69,6 +71,10 @@ struct RootView: View {
             refreshDaily()
             if phase == .active { Task { await updateCatalog() } }
         }
+        .onChange(of: path) {
+            // What it offers may no longer be possible by the time the library is back.
+            if !path.isEmpty { toast = nil }
+        }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
             refreshDaily()
         }
@@ -96,9 +102,9 @@ struct RootView: View {
         case .quote(let id):
             let new = daily.catalog.quote(id)
             QuoteScreen(id: id, new: new, topics: new.map(daily.catalog.topicNames) ?? [], add: add, share: { sharing = $0 }) { act(.delete, $0) }
-        case .tags: TagListScreen()
-        case .tag(let id): TagScreen(id: id)
-        case .settings: SettingsScreen(theme: theme, topicCount: daily.catalog.topics.count, refreshDaily: refreshDaily)
+        case .tags: TagListScreen(problem: $tagProblem)
+        case .tag(let id): TagScreen(id: id) { tagProblem = $0 }
+        case .settings: SettingsScreen(theme: theme, daily: daily, refreshDaily: refreshDaily)
         case .transfer: TransferScreen()
         case .themes: ThemeScreen(selection: $theme)
         case .trash: TrashScreen()
@@ -122,16 +128,30 @@ struct RootView: View {
         refreshDaily()
     }
 
-    private func add(_ new: CatalogQuote) {
+    /// Makes a change from the library. When that fails, a message says so and offers the same change again.
+    private func attempt(_ message: String, change: @escaping () throws -> Void) {
+        Problem.attempt(message, report: { problem in
+            if let problem {
+                toast = Toast(problem)
+            } else if toast?.isFailure == true {
+                toast = nil
+            }
+        }, change: change)
+    }
+
+    private func add(_ new: CatalogQuote) throws {
         // Lowercase like the tags people type.
         let tags = daily.catalog.topicNames(of: new).map { $0.lowercased() }
-        guard (try? Library(context).add(new, tags: tags)) != nil, path.isEmpty else { return }
-        toast = Toast("Added to your library")
+        try Library(context).add(new, tags: tags)
     }
 
     private func actOnNew(_ action: NewQuoteAction, _ new: CatalogQuote) {
         switch action {
-        case .add: add(new)
+        case .add:
+            attempt("This quote could not be added.") {
+                try add(new)
+                toast = Toast("Added to your library")
+            }
         case .another:
             daily.showAnother(context)
             daily.schedule(context)
@@ -150,10 +170,15 @@ struct RootView: View {
             Clipboard.system.copy(quote.draft.shareText) { toast = Toast("Copied") }
         case .share: sharing = SharedQuote(quote)
         case .favorite:
-            try? library.setFavorite(!quote.isFavorite, for: quote)
+            let isFavorite = !quote.isFavorite
+            attempt("This favorite could not be changed.") { try library.setFavorite(isFavorite, for: quote) }
         case .delete:
-            guard (try? library.delete(quote)) != nil else { return }
-            toast = Toast("Moved to Recently Deleted") { try? library.putBack(quote) }
+            attempt("This quote could not be deleted.") {
+                try library.delete(quote)
+                toast = Toast("Moved to Recently Deleted") {
+                    attempt("This quote could not be put back.") { try library.putBack(quote) }
+                }
+            }
         }
     }
 }

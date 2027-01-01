@@ -31,8 +31,8 @@ public struct Library {
         return descriptor
     }
 
-    public func quote(_ id: UUID) -> Quote? {
-        try? context.fetch(FetchDescriptor<Quote>(predicate: #Predicate<Quote> { $0.uuid == id })).first
+    public func quote(_ id: UUID) throws -> Quote? {
+        try context.fetch(FetchDescriptor<Quote>(predicate: #Predicate<Quote> { $0.uuid == id })).first
     }
 
     public static func tagCounts(in quotes: [Quote]) -> [UUID: Int] {
@@ -49,16 +49,16 @@ public struct Library {
     }
 
     /// A saved quote with the same words, ignoring case, accents, punctuation and spacing.
-    public func duplicate(of text: String, besides quote: Quote? = nil) -> Quote? {
+    public func duplicate(of text: String, besides quote: Quote? = nil) throws -> Quote? {
         let key = TextFold.duplicateKey(text)
-        return try? context.fetch(Self.newestFirst).first {
+        return try context.fetch(Self.newestFirst).first {
             $0.uuid != quote?.uuid && TextFold.duplicateKey($0.text) == key
         }
     }
 
-    public func tag(named name: String) -> Tag? {
+    public func tag(named name: String) throws -> Tag? {
         let key = TagName.key(name)
-        return try? tags().first { TagName.key($0.name) == key }
+        return try tags().first { TagName.key($0.name) == key }
     }
 
     /// True when another process, meaning the share extension, saved quotes this context has not loaded.
@@ -76,7 +76,7 @@ public struct Library {
     /// Adds a quote from the collection under the id it has there. One that was deleted comes back.
     @discardableResult
     public func add(_ new: CatalogQuote, tags: [String]) throws -> Quote {
-        if let known = quote(new.id) {
+        if let known = try quote(new.id) {
             if known.dateDeleted != nil { try putBack(known) }
             return known
         }
@@ -145,6 +145,7 @@ public struct Library {
     }
 
     public func delete(_ tag: Tag) throws {
+        guard tag.isStored else { return }
         try saving {
             // Quotes in Recently Deleted count too, or they would come back with a tag that is gone.
             for quote in try context.fetch(Self.descriptor()) where quote.has(tag) {
@@ -155,7 +156,7 @@ public struct Library {
     }
 
     public func merge(_ tag: Tag, into target: Tag) throws {
-        guard tag.uuid != target.uuid else { return }
+        guard tag.isStored, tag.uuid != target.uuid else { return }
         try saving { try move(from: tag, to: target) }
     }
 
@@ -231,15 +232,48 @@ public struct Library {
 
     /// Writes to disk straight away, or puts everything back when that fails.
     private func saving<Result>(_ change: () throws -> Result) throws -> Result {
+        try Self.checkRoom()
         do {
             let result = try change()
-            try context.save()
+            try Self.save(context)
             return result
         } catch {
-            context.rollback()
+            undo()
             throw error
         }
     }
+
+    /// Stops a change on a full disk before it is made. There, a save that fails is the end of it:
+    /// iOS cannot open the store again, not even to read, and the next look at a quote ends the app.
+    /// 5 MB is room for a change to thousands of quotes at once.
+    static func askForRoom(in folder: URL = .temporaryDirectory) throws {
+        let file = folder.appending(path: "room")
+        defer { try? FileManager.default.removeItem(at: file) }
+        do {
+            try Data(count: 5_000_000).write(to: file)
+        } catch let error as CocoaError where error.code != .fileWriteOutOfSpace {
+            // That says nothing about the store, so the change can go ahead.
+        }
+    }
+
+    /// A rollback alone is not enough. Until they are read again, quotes and tags keep what was not saved,
+    /// and looking at a quote that was never stored ends the app. Reading them once still leaves some of it.
+    private func undo() {
+        context.rollback()
+        for _ in 1...2 {
+            _ = try? context.fetch(FetchDescriptor<Quote>())
+            _ = try? context.fetch(FetchDescriptor<Tag>())
+        }
+    }
+
+    #if DEBUG
+    /// Tests replace these to have a change turned down, before it is made or when it is saved.
+    static var checkRoom: @MainActor () throws -> Void = { try askForRoom() }
+    public static var save: (ModelContext) throws -> Void = { try $0.save() }
+    #else
+    private static func checkRoom() throws { try askForRoom() }
+    private static func save(_ context: ModelContext) throws { try context.save() }
+    #endif
 }
 
 public struct TagChoice: Equatable, Sendable {
@@ -252,6 +286,11 @@ private extension Quote {
     func has(_ tag: Tag) -> Bool {
         tags?.contains { $0.uuid == tag.uuid } ?? false
     }
+}
+
+private extension Tag {
+    /// False once its deletion was saved, when there is nothing left to change.
+    var isStored: Bool { modelContext != nil }
 }
 
 /// Finds tags by name and creates the missing ones, each with the least used colour.

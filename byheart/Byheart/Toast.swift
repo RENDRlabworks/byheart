@@ -1,15 +1,23 @@
 import ByheartKit
 import SwiftUI
 
-/// A short message at the bottom of the library, with a way back when there is one.
+/// A short message at the bottom of the library, with what can be done about it when there is something.
 struct Toast: Identifiable {
     let id = UUID()
     let message: String
-    let undo: (() -> Void)?
+    let action: (title: String, run: () -> Void)?
+    let isFailure: Bool
 
     init(_ message: String, undo: (() -> Void)? = nil) {
         self.message = message
-        self.undo = undo
+        action = undo.map { ("Undo", $0) }
+        isFailure = false
+    }
+
+    init(_ problem: Problem) {
+        message = problem.message
+        action = ("Try again", problem.tryAgain)
+        isFailure = true
     }
 }
 
@@ -23,12 +31,13 @@ struct ToastBar: View {
             if let toast {
                 HStack(spacing: 16) {
                     Text(toast.message).font(.geist(14)).frame(maxWidth: .infinity, alignment: .leading)
-                    if let undo = toast.undo {
+                    if let action = toast.action {
                         Button {
-                            undo()
+                            // Goes first, because the action can leave a message of its own.
                             self.toast = nil
+                            action.run()
                         } label: {
-                            Text("Undo").font(.geist(14, .semibold)).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                            Text(action.title).font(.geist(14, .semibold)).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                     }
@@ -43,11 +52,11 @@ struct ToastBar: View {
             }
         }
         .animation(.easeOut(duration: 0.2), value: toast?.id)
-        .sensoryFeedback(.success, trigger: toast?.id) { _, new in new != nil }
+        .sensoryFeedback(trigger: toast?.id) { _, _ in toast.map { $0.isFailure ? .error : .success } }
         .task(id: toast?.id) {
             guard let toast else { return }
             AccessibilityNotification.Announcement(toast.message).post()
-            try? await Task.sleep(for: .message(.seconds(5)))
+            try? await Task.sleep(for: .message(.seconds(toast.isFailure ? 10 : 5)))
             if !Task.isCancelled { self.toast = nil }
         }
     }

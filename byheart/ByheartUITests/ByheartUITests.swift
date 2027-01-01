@@ -216,6 +216,160 @@ final class ByheartUITests: XCTestCase {
         app.buttons["Back"].firstMatch.tap()
         waitForCount("8 quotes")
         XCTAssertTrue(row("The mind converts").exists)
+        XCTAssertFalse(app.buttons["Undo"].exists, "It offers to undo something that may be gone for good")
+    }
+
+    private func waitForProblem(_ text: String) {
+        let problem = app.staticTexts["\(text) Your iPhone is out of storage."].firstMatch
+        XCTAssertTrue(problem.waitForExistence(timeout: 5), "Expected \(text)")
+    }
+
+    private func tryAgain() {
+        app.buttons["Try again"].tap()
+        XCTAssertTrue(app.buttons["Try again"].waitForNonExistence(timeout: 5), "It did not work the second time")
+    }
+
+    /// Every other save is turned down here, so each change fails once and works when it is tried again.
+    func testSayingWhatFailedInTheLibrary() {
+        launch("-demo", "-demo-refusing")
+        waitForCount("8 quotes")
+        let star = app.buttons["daily-favorite"]
+        XCTAssertEqual(star.label, "Remove favorite")
+        star.tap()
+        waitForProblem("This favorite could not be changed.")
+        XCTAssertEqual(star.label, "Remove favorite", "The star changed, but that was not saved")
+        sleep(1)
+        snap("failed-favorite")
+        tryAgain()
+        wait(for: [expectation(for: NSPredicate(format: "label == 'Favorite'"), evaluatedWith: star)], timeout: 5)
+
+        hold("The mind converts")
+        app.buttons["Delete"].tap()
+        waitForProblem("This quote could not be deleted.")
+        waitForCount("8 quotes")
+        tryAgain()
+        waitForCount("7 quotes")
+        app.buttons["Undo"].tap()
+        waitForProblem("This quote could not be put back.")
+        waitForCount("7 quotes")
+        tryAgain()
+        waitForCount("8 quotes")
+        XCTAssertTrue(row("The mind converts").exists)
+    }
+
+    func testSayingWhatFailedOnOtherScreens() {
+        launch("-demo", "-demo-refusing")
+        waitForCount("8 quotes")
+        rows.firstMatch.tap()
+        let bar = app.navigationBars.buttons
+        XCTAssertTrue(bar["Remove favorite"].waitForExistence(timeout: 5))
+        bar["Remove favorite"].tap()
+        waitForProblem("This favorite could not be changed.")
+        XCTAssertTrue(bar["Remove favorite"].exists, "The star changed, but that was not saved")
+        sleep(1)
+        snap("failed-quote")
+        tryAgain()
+        XCTAssertTrue(bar["Favorite"].waitForExistence(timeout: 5))
+
+        app.buttons["Delete"].tap()
+        XCTAssertTrue(app.buttons["confirm"].waitForExistence(timeout: 5))
+        app.buttons["confirm"].tap()
+        waitForProblem("This quote could not be deleted.")
+        waitForCount("8 quotes")
+        tryAgain()
+        waitForCount("7 quotes")
+
+        openSettings()
+        app.buttons["settings-Recently Deleted"].tap()
+        waitForCount("2 deleted quotes")
+        app.buttons["put-back"].firstMatch.tap()
+        waitForProblem("This quote could not be put back.")
+        waitForCount("2 deleted quotes")
+        sleep(1)
+        snap("failed-deleted")
+        tryAgain()
+        waitForCount("1 deleted quote")
+        app.buttons["Delete all now"].tap()
+        XCTAssertTrue(app.buttons["confirm"].waitForExistence(timeout: 5))
+        app.buttons["confirm"].tap()
+        waitForProblem("This quote could not be deleted.")
+        waitForCount("1 deleted quote")
+        tryAgain()
+        XCTAssertTrue(app.staticTexts["Nothing here"].waitForExistence(timeout: 5))
+        app.buttons["Back"].firstMatch.tap()
+        app.buttons["Back"].firstMatch.tap()
+        waitForCount("8 quotes")
+    }
+
+    func testSayingWhatFailedWithTagsAndForms() {
+        launch("-demo", "-demo-refusing")
+        waitForCount("8 quotes")
+        app.buttons["Add quote"].firstMatch.tap()
+        write("Simplify, simplify.", in: "quote-input")
+        app.buttons["save"].tap()
+        waitForProblem("This quote could not be saved.")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+        sleep(1)
+        snap("failed-form")
+        app.buttons["save"].tap()
+        waitForCount("9 quotes")
+
+        app.buttons["Tags"].firstMatch.tap()
+        waitForCount("8 tags")
+        app.buttons["tag-reading"].tap()
+        write("s", in: "tag-name")
+        app.buttons["save-tag"].tap()
+        waitForProblem("This tag could not be saved.")
+        app.buttons["save-tag"].tap()
+        XCTAssertTrue(app.buttons["tag-readings"].waitForExistence(timeout: 5))
+
+        app.buttons["tag-readings"].tap()
+        app.buttons["Delete tag"].tap()
+        XCTAssertTrue(app.buttons["confirm"].waitForExistence(timeout: 5))
+        app.buttons["confirm"].tap()
+        waitForProblem("This tag could not be deleted.")
+        waitForCount("8 tags")
+        sleep(1)
+        snap("failed-tag")
+        tryAgain()
+        waitForCount("7 tags")
+
+        app.buttons["tag-work"].tap()
+        app.buttons["Merge into another tag"].tap()
+        app.buttons["merge-life"].tap()
+        app.buttons["merge"].tap()
+        waitForProblem("This tag could not be merged.")
+        waitForCount("7 tags")
+        XCTAssertEqual(app.buttons["tag-life"].label, "life, 3 quotes")
+        tryAgain()
+        waitForCount("6 tags")
+        XCTAssertEqual(app.buttons["tag-life"].label, "life, 5 quotes")
+    }
+
+    func testSayingWhatFailedWithANewQuote() {
+        launch("-demo", "-demo-new", "-demo-refusing")
+        waitForCount("8 quotes")
+        let card = app.buttons["daily-quote"], add = app.buttons["daily-add"]
+        add.tap()
+        waitForProblem("This quote could not be added.")
+        waitForCount("8 quotes")
+        XCTAssertTrue(add.exists)
+        tryAgain()
+        XCTAssertTrue(app.staticTexts["Added to your library"].waitForExistence(timeout: 5))
+        waitForCount("9 quotes")
+
+        app.terminate()
+        launch("-demo", "-demo-new", "-demo-refusing")
+        waitForCount("8 quotes")
+        card.tap()
+        XCTAssertTrue(app.buttons["add-new-quote"].waitForExistence(timeout: 5))
+        app.buttons["add-new-quote"].tap()
+        waitForProblem("This quote could not be added.")
+        XCTAssertTrue(app.buttons["add-new-quote"].exists)
+        tryAgain()
+        XCTAssertTrue(app.buttons["Edit"].waitForExistence(timeout: 5))
+        app.buttons["Back"].firstMatch.tap()
+        waitForCount("9 quotes")
     }
 
     func testQuoteOfTheDay() {
@@ -248,6 +402,23 @@ final class ByheartUITests: XCTestCase {
         app.buttons["Back"].firstMatch.tap()
 
         openSettings()
+        turnOnNotification()
+        // Off and on again, so the real queue has to remove them and take them back.
+        flip("daily-notifies")
+        XCTAssertTrue(field("daily-time").waitForNonExistence(timeout: 5))
+        flip("daily-notifies")
+        XCTAssertTrue(field("daily-time").waitForExistence(timeout: 10))
+        sleep(2)
+        XCTAssertFalse(app.buttons["Try again"].exists, "iOS turned some of them down")
+        snap("settings-daily")
+        flip("daily-shown")
+        app.buttons["Back"].firstMatch.tap()
+        waitForCount("8 quotes")
+        XCTAssertFalse(card.exists)
+    }
+
+    /// From Settings.
+    private func turnOnNotification() {
         flip("daily-notifies")
         // iOS asks only the first time.
         let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"]
@@ -256,11 +427,16 @@ final class ByheartUITests: XCTestCase {
             allow.tap()
         }
         XCTAssertTrue(field("daily-time").waitForExistence(timeout: 10), "The notification did not stay on")
-        snap("settings-daily")
-        flip("daily-shown")
-        app.buttons["Back"].firstMatch.tap()
-        waitForCount("8 quotes")
-        XCTAssertFalse(card.exists)
+    }
+
+    func testSayingThatNotificationsAreMissing() {
+        launch("-demo", "-demo-refusing")
+        openSettings()
+        turnOnNotification()
+        XCTAssertTrue(app.staticTexts["Some of the coming notifications could not be set."].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Try again"].exists)
+        sleep(1)
+        snap("failed-notifications")
     }
 
     func testNewQuotes() {
@@ -320,6 +496,8 @@ final class ByheartUITests: XCTestCase {
         snap("new-menu")
         app.buttons["Copy"].firstMatch.tap()
         XCTAssertTrue(app.buttons["Choose topics"].waitForNonExistence(timeout: 5))
+        // The simulator's clipboard can take several seconds, and its message would then cover the next one.
+        XCTAssertTrue(app.staticTexts["Copied"].waitForExistence(timeout: 15))
         app.buttons["daily-add"].tap()
         XCTAssertTrue(app.staticTexts["Added to your library"].waitForExistence(timeout: 5))
         waitForCount("1 quote")
@@ -699,6 +877,32 @@ final class ByheartUITests: XCTestCase {
         XCTAssertTrue(app.buttons["topic-calm"].isSelected)
         sleep(1)
         snap("\(mode)-12-topics")
+
+        launch("-demo", "-demo-refusing")
+        waitForCount("8 quotes")
+        app.buttons["daily-favorite"].tap()
+        waitForProblem("This favorite could not be changed.")
+        sleep(1)
+        snap("\(mode)-15-failed-list")
+        openQuoteAndFailToChangeIt(works: 1)
+        snap("\(mode)-16-failed-quote")
+    }
+
+    /// Changes the favorite until that is turned down, which is the first time or right after one that works.
+    private func openQuoteAndFailToChangeIt(works: Int) {
+        // At the largest sizes the quote of the day can push the list off the screen.
+        if !rows.firstMatch.isHittable { app.swipeUp() }
+        rows.firstMatch.tap()
+        let star = app.navigationBars.buttons.matching(NSPredicate(format: "label ENDSWITH[c] 'favorite'")).firstMatch
+        XCTAssertTrue(star.waitForExistence(timeout: 5))
+        for _ in 0..<works {
+            let label = star.label
+            star.tap()
+            wait(for: [expectation(for: NSPredicate(format: "label != %@", label), evaluatedWith: star)], timeout: 5)
+        }
+        star.tap()
+        waitForProblem("This favorite could not be changed.")
+        sleep(1)
     }
 
     /// Looks at one pixel of bare canvas in the left margin.
@@ -730,5 +934,12 @@ final class ByheartUITests: XCTestCase {
         snap("large-3-share")
         XCTAssertGreaterThan(picture.frame.height, 200, "Too small to see")
         XCTAssertTrue(app.buttons["Share image"].isHittable)
+
+        app.launchArguments.append("-demo-refusing")
+        app.launch()
+        waitForCount("8 quotes")
+        openQuoteAndFailToChangeIt(works: 0)
+        snap("large-4-failed")
+        XCTAssertTrue(app.buttons["Try again"].isHittable)
     }
 }

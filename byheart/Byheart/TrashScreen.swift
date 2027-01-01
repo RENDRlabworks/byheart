@@ -8,6 +8,7 @@ struct TrashScreen: View {
     @Environment(\.modelContext) private var context
     @Query(Library.recentlyDeleted) private var quotes: [Quote]
     @State private var isConfirming = false
+    @State private var problem: Problem?
 
     var body: some View {
         ScrollView {
@@ -25,6 +26,7 @@ struct TrashScreen: View {
             }
             .padding(16)
         }
+        .showing(problem)
         .primerScreen()
         .navigationTitle("Recently Deleted")
         .sheet(isPresented: $isConfirming) {
@@ -32,7 +34,9 @@ struct TrashScreen: View {
                 title: quotes.count == 1 ? "Delete this quote for good?" : "Delete \(quotes.count) quotes for good?",
                 message: "This cannot be undone.", action: "Delete for good"
             ) {
-                try? Library(context).emptyTrash(onlyExpired: false)
+                attempt(quotes.count == 1 ? "This quote could not be deleted." : "These quotes could not be deleted.") {
+                    try Library(context).emptyTrash(onlyExpired: false)
+                }
             }
         }
     }
@@ -58,14 +62,20 @@ struct TrashScreen: View {
                 Text(details(of: quote)).font(.geist(13)).foregroundStyle(palette.textMuted)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Button("Put back") { try? Library(context).putBack(quote) }
-                .buttonStyle(PrimerButtonStyle())
-                .accessibilityLabel("Put back, \(TextFold.singleLine(quote.text))")
-                .accessibilityIdentifier("put-back")
+            Button("Put back") {
+                attempt("This quote could not be put back.") { try Library(context).putBack(quote) }
+            }
+            .buttonStyle(PrimerButtonStyle())
+            .accessibilityLabel("Put back, \(TextFold.singleLine(quote.text))")
+            .accessibilityIdentifier("put-back")
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
         .overlay(alignment: .top) { Hairline() }
+    }
+
+    private func attempt(_ message: String, change: @escaping () throws -> Void) {
+        Problem.attempt(message, report: { problem = $0 }, change: change)
     }
 
     private func details(of quote: Quote) -> String {

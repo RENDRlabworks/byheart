@@ -13,15 +13,16 @@ struct QuoteScreen: View {
     @State private var isDeleting = false
     @State private var copies = 0
     @State private var justCopied = false
+    @State private var problem: Problem?
     /// The same quote in the collection, shown while it is not in the library.
     private let new: CatalogQuote?
     private let topics: [String]
-    private let add: (CatalogQuote) -> Void
+    private let add: (CatalogQuote) throws -> Void
     private let share: (SharedQuote) -> Void
     private let delete: (Quote) -> Void
 
     init(
-        id: UUID, new: CatalogQuote?, topics: [String], add: @escaping (CatalogQuote) -> Void,
+        id: UUID, new: CatalogQuote?, topics: [String], add: @escaping (CatalogQuote) throws -> Void,
         share: @escaping (SharedQuote) -> Void, delete: @escaping (Quote) -> Void
     ) {
         self.new = new
@@ -36,6 +37,7 @@ struct QuoteScreen: View {
         Group {
             if let quote = matches.first, quote.dateDeleted == nil || isDeleting {
                 QuoteReader(quote)
+                    .showing(problem)
                     .safeAreaInset(edge: .bottom, spacing: 0) { actions { buttons(quote) } }
                     .sheet(isPresented: $isEditing) {
                         QuoteForm(.edit(quote)) { isEditing = false }
@@ -52,20 +54,29 @@ struct QuoteScreen: View {
                     }
                     .toolbar {
                         FlatToolbarItem(.topBarTrailing) {
-                            Button { try? Library(context).setFavorite(!quote.isFavorite, for: quote) } label: {
+                            Button { flipFavorite(quote) } label: {
                                 Label(quote.isFavorite ? "Remove favorite" : "Favorite", systemImage: quote.isFavorite ? "star.fill" : "star")
                             }
                         }
                     }
                     .sensoryFeedback(.selection, trigger: quote.isFavorite)
             } else if let new {
-                QuoteReader(new, topics: topics).safeAreaInset(edge: .bottom, spacing: 0) { actions { buttons(new) } }
+                QuoteReader(new, topics: topics).showing(problem).safeAreaInset(edge: .bottom, spacing: 0) { actions { buttons(new) } }
             } else {
                 Text("This quote was deleted.").foregroundStyle(palette.textMuted).primerScreen()
             }
         }
         .navigationTitle("Quote")
         .sensoryFeedback(.success, trigger: copies)
+    }
+
+    private func flipFavorite(_ quote: Quote) {
+        let isFavorite = !quote.isFavorite
+        attempt("This favorite could not be changed.") { try Library(context).setFavorite(isFavorite, for: quote) }
+    }
+
+    private func attempt(_ message: String, change: @escaping () throws -> Void) {
+        Problem.attempt(message, report: { problem = $0 }, change: change)
     }
 
     private func actions(@ViewBuilder _ buttons: () -> some View) -> some View {
@@ -92,7 +103,7 @@ struct QuoteScreen: View {
     @ViewBuilder
     private func buttons(_ new: CatalogQuote) -> some View {
         sendButtons(SharedQuote(new))
-        Button { add(new) } label: { Label("Add to library", systemImage: "plus") }
+        Button { attempt("This quote could not be added.") { try add(new) } } label: { Label("Add to library", systemImage: "plus") }
             .buttonStyle(PrimerButtonStyle(.primary, fillsWidth: true))
             .accessibilityIdentifier("add-new-quote")
     }

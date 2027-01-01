@@ -6,14 +6,16 @@ import SwiftUI
 
 /// Sample quotes in memory, for UI tests and screenshots. Launch with `-demo` or `-demo-empty`,
 /// add `-demo-backup-due` to see the reminder, `-demo-new` for a quote of the day that is not in the library,
-/// and `-demo-long` for a ninth quote that is too long for a square picture.
+/// `-demo-long` for a ninth quote that is too long for a square picture, and `-demo-refusing` to have
+/// every other save turned down, so each change fails once and works when it is tried again. That also
+/// turns down every notification.
 enum DemoLibrary {
     static var isRequested: Bool { !Set(["-demo", "-demo-empty"]).isDisjoint(with: arguments) }
     private static var arguments: [String] { ProcessInfo.processInfo.arguments }
 
     @MainActor
     static func open() throws -> ModelContainer {
-        let container = try ByheartStore.open(.inMemory)
+        let container = try arguments.contains("-demo-refusing") ? onDisk() : ByheartStore.open(.inMemory)
         resetSettings()
         guard arguments.contains("-demo") else { return container }
         let library = Library(container.mainContext)
@@ -26,7 +28,22 @@ enum DemoLibrary {
         }
         let gone = try library.add(QuoteDraft(text: "The unexamined life is not worth living.", author: "Socrates", source: "Apology"))
         try library.delete(gone, now: Date(timeIntervalSinceNow: -12 * 86_400))
+        if arguments.contains("-demo-refusing") {
+            Library.save = { context in
+                isRefusing.toggle()
+                if isRefusing { try context.failToSave() } else { try context.save() }
+            }
+            DailyQuote.isTurnedDown = true
+        }
         return container
+    }
+
+    @MainActor private static var isRefusing = false
+
+    /// A save in memory cannot be made to fail.
+    private static func onDisk() throws -> ModelContainer {
+        let file = URL.temporaryDirectory.appending(path: "\(UUID()).store")
+        return try ModelContainer(for: Quote.self, Tag.self, configurations: ModelConfiguration(url: file, cloudKitDatabase: .none))
     }
 
     /// Every launch starts the same way, except for the theme, which a test expects to be remembered.
@@ -87,7 +104,12 @@ final class DemoVoice: VoiceInput {
         var beat = 0
         while phase == .listening {
             heard = words.prefix(max(0, beat / 3 - 1)).joined(separator: " ")
-            sound = Sound(level: 0.55 + 0.4 * sin(Double(beat) * 1.7), bands: (0..<39).map { 0.5 + 0.5 * sin(Double($0 * 5 + beat * 3)) })
+            let bands = (0..<39).map { (band: Int) -> Double in
+                let turn = Double(band * 5 + beat * 3)
+                return 0.5 + 0.5 * sin(turn)
+            }
+            let level: Double = 0.55 + 0.4 * sin(Double(beat) * 1.7)
+            sound = Sound(level: level, bands: bands)
             beat += 1
             try await Task.sleep(for: .milliseconds(100))
             if isCancelled { throw CancellationError() }
