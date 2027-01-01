@@ -18,7 +18,7 @@ final class RefusedSaveTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        Library.willSave = nil
+        Library.save = { try $0.save() }
     }
 
     private struct Row: Equatable {
@@ -53,9 +53,9 @@ final class RefusedSaveTests: XCTestCase {
     private func check(_ change: () throws -> Void, line: UInt = #line) throws {
         let context = container.mainContext
         let before = try contents(of: context)
-        Library.willSave = { throw CocoaError(.fileWriteOutOfSpace) }
+        Library.save = { _ in throw CocoaError(.fileWriteOutOfSpace) }
         XCTAssertThrowsError(try change(), line: line)
-        Library.willSave = nil
+        Library.save = { try $0.save() }
         XCTAssertFalse(context.hasChanges, "Something is still waiting to be saved", line: line)
         XCTAssertEqual(try contents(of: context), before, "The app shows something that was not saved", line: line)
         XCTAssertEqual(try contents(of: ModelContext(container)), before, line: line)
@@ -76,7 +76,7 @@ final class RefusedSaveTests: XCTestCase {
 
     func testAStarThatIsOnScreen() throws {
         let quote = try quote("One")
-        Library.willSave = { throw CocoaError(.fileWriteOutOfSpace) }
+        Library.save = { _ in throw CocoaError(.fileWriteOutOfSpace) }
         XCTAssertThrowsError(try library.setFavorite(true, for: quote))
         XCTAssertFalse(quote.isFavorite, "Read before anything is fetched again")
     }

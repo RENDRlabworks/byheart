@@ -235,9 +235,10 @@ public struct Library {
         do {
             let result = try change()
             #if DEBUG
-            try Self.willSave?()
-            #endif
+            try Self.save(context)
+            #else
             try context.save()
+            #endif
             return result
         } catch {
             context.rollback()
@@ -247,7 +248,7 @@ public struct Library {
 
     #if DEBUG
     /// Lets tests turn down a save, the way a full iPhone would.
-    public static var willSave: (() throws -> Void)?
+    public static var save: (ModelContext) throws -> Void = { try $0.save() }
     #endif
 }
 

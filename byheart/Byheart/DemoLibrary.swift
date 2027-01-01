@@ -28,9 +28,10 @@ enum DemoLibrary {
         let gone = try library.add(QuoteDraft(text: "The unexamined life is not worth living.", author: "Socrates", source: "Apology"))
         try library.delete(gone, now: Date(timeIntervalSinceNow: -12 * 86_400))
         if arguments.contains("-demo-refusing") {
-            Library.willSave = {
+            Library.save = { context in
                 isRefusing.toggle()
                 if isRefusing { throw CocoaError(.fileWriteOutOfSpace) }
+                try context.save()
             }
         }
         return container
