@@ -224,7 +224,7 @@ private struct TagEditor: View {
             try library.update(tag, name: name, colorHex: hex)
             dismiss()
         } catch {
-            let message = "This tag could not be saved. \(error.localizedDescription)"
+            let message = SaveFailure.text("This tag could not be saved.", error)
             problem = message
             AccessibilityNotification.Announcement(message).post()
         }

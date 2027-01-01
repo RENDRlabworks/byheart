@@ -1,3 +1,4 @@
+import ByheartCore
 import ByheartKit
 import SwiftUI
 
@@ -5,7 +6,6 @@ import SwiftUI
 struct Problem: Identifiable {
     let id = UUID()
     let message: String
-    let reason: String
     let tryAgain: () -> Void
 
     /// Makes the change, then reports the problem, or nil when it worked.
@@ -16,7 +16,7 @@ struct Problem: Identifiable {
             try change()
             report(nil)
         } catch {
-            report(Problem(message: message, reason: error.localizedDescription) {
+            report(Problem(message: SaveFailure.text(message, error)) {
                 attempt(message, report: report, change: change)
             })
         }
@@ -38,7 +38,7 @@ private struct ProblemBar: View {
 
     var body: some View {
         Notice(.danger, symbol: "exclamationmark.octagon") {
-            Text(text)
+            Text(problem.message)
             Button("Try again", action: problem.tryAgain).buttonStyle(PrimerButtonStyle())
         }
         .foregroundStyle(palette.text)
@@ -46,8 +46,6 @@ private struct ProblemBar: View {
         .padding(.vertical, 8)
         .background(palette.canvas)
         .overlay(alignment: .top) { Hairline() }
-        .task(id: problem.id) { AccessibilityNotification.Announcement(text).post() }
+        .task(id: problem.id) { AccessibilityNotification.Announcement(problem.message).post() }
     }
-
-    private var text: String { "\(problem.message) \(problem.reason)" }
 }

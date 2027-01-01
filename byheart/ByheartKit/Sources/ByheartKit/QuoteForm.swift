@@ -209,7 +209,7 @@ public struct QuoteForm: View {
             }
             onClose()
         } catch {
-            let message = "This quote could not be saved. \(error.localizedDescription)"
+            let message = SaveFailure.text("This quote could not be saved.", error)
             problem = message
             failures += 1
             AccessibilityNotification.Announcement(message).post()
