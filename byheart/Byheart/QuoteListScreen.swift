@@ -97,6 +97,8 @@ struct QuoteEntry: Identifiable {
     let text: String
     let author: String
     let source: String
+    let page: String
+    let note: String
     let isFavorite: Bool
     let tags: [TagEntry]
     let search: SearchText
@@ -109,11 +111,11 @@ struct QuoteEntry: Identifiable {
         text = TextFold.singleLine(quote.text)
         author = quote.author
         source = quote.source
+        page = quote.page
+        note = quote.note
         isFavorite = quote.isFavorite
         tags = quote.sortedTags.map { TagEntry($0) }
-        search = SearchText(
-            text: quote.text, author: author, source: source, page: quote.page, note: quote.note, tags: tags.map(\.name)
-        )
+        search = SearchText(text: quote.text, author: author, source: source, page: page, note: note, tags: tags.map(\.name))
     }
 }
 
@@ -317,7 +319,7 @@ private struct SearchBox: View {
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass").foregroundStyle(palette.textMuted).accessibilityHidden(true).allowsHitTesting(false)
-            TextField("Search quotes", text: $typed, prompt: Text("Search words, authors, sources, tags").foregroundStyle(palette.textMuted))
+            TextField("Search quotes", text: $typed, prompt: Text("Search words, authors, notes, tags").foregroundStyle(palette.textMuted))
                 .focused(isFocused)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
@@ -436,6 +438,9 @@ private struct QuoteRow: View {
                 if !entry.author.isEmpty || !entry.source.isEmpty {
                     Text(credit).font(.geist(13)).foregroundStyle(palette.textMuted).lineLimit(2)
                 }
+                if let reason {
+                    Text(reason).font(.geist(13)).foregroundStyle(palette.textMuted).lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
+                }
                 if !entry.tags.isEmpty {
                     FlowLayout {
                         ForEach(entry.tags) { TagLabel($0.name, hex: $0.hex, query: query) }
@@ -457,8 +462,25 @@ private struct QuoteRow: View {
     }
 
     private var credit: AttributedString {
-        let parts = [entry.author, entry.source].filter { !$0.isEmpty }.map { query.highlighted($0, palette: palette) }
-        return parts.dropFirst().reduce(parts[0]) { $0 + AttributedString(" \u{00B7} ") + $1 }
+        joined([entry.author, entry.source].filter { !$0.isEmpty }.map { query.highlighted($0, palette: palette) })
+    }
+
+    /// Why the quote was found, when nothing else in its row shows it. Without a search there is no reason to give.
+    private var reason: AttributedString? {
+        let (page, note) = query.hidden(in: entry.search)
+        var parts: [AttributedString] = []
+        if !page.isEmpty {
+            parts.append(AttributedString(entry.page.first?.isNumber == true ? "Page " : "") + query.highlighted(entry.page, palette: palette))
+        }
+        if !note.isEmpty {
+            let excerpt = note.excerpt(of: TextFold.singleLine(entry.note), visible: typeSize.isAccessibilitySize ? 24 : 30, limit: 120)
+            parts.append(AttributedString("Note: ") + query.highlighted(excerpt, palette: palette))
+        }
+        return parts.isEmpty ? nil : joined(parts)
+    }
+
+    private func joined(_ parts: [AttributedString]) -> AttributedString {
+        parts.dropFirst().reduce(parts[0]) { $0 + AttributedString(" \u{00B7} ") + $1 }
     }
 }
 

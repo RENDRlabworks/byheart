@@ -58,6 +58,29 @@ final class SearchTests: XCTestCase {
         XCTAssertEqual(marked("p 42", "He put page 42 back"), ["42"])
         XCTAssertEqual(marked("page turner", "A real page turner"), ["page", "turner"])
         XCTAssertEqual(marked("p53", "The gene p53"), ["p53"])
+        XCTAssertEqual(marked("p.42", "42"), ["42"])
+    }
+
+    func testKnowsWhatTheListCannotShow() {
+        let page = "18", note = "Virginia\u{2019}s best line on dinner, and everyone laughed when I read it out. Good for my toast at the wedding."
+        let text = SearchText(
+            text: "One cannot think well if one has not dined well", author: "Virginia Woolf", source: "A Room of One\u{2019}s Own",
+            page: page, note: note, tags: ["life"]
+        )
+        func hidden(_ typed: String) -> [[String]] {
+            let query = SearchQuery(typed), hidden = query.hidden(in: text)
+            XCTAssertTrue(query.matches(text), typed)
+            return [(hidden.page, page), (hidden.note, note)].map { query, text in query.segments(in: text).filter(\.isMatch).map(\.text) }
+        }
+        // The list shows these words, even when they are in the note as well.
+        for typed in ["", "dined", "virginia own life"] { XCTAssertEqual(hidden(typed), [[], []], typed) }
+        for typed in ["toast", "TOAST", "woolf toast", "toast dined life"] { XCTAssertEqual(hidden(typed), [[], ["toast"]], typed) }
+        for typed in ["18", "p. 18", "p.18", "page 18", "woolf 18"] { XCTAssertEqual(hidden(typed), [["18"], []], typed) }
+        XCTAssertEqual(hidden("page 18 toast wedding"), [["18"], ["toast", "wedding"]])
+
+        // What is shown of the note has the word that is nowhere else, not the first one that is anywhere.
+        XCTAssertTrue(SearchQuery("virginia toast").excerpt(of: note, visible: 30).hasPrefix("Virginia"))
+        XCTAssertEqual(SearchQuery("virginia toast").hidden(in: text).note.excerpt(of: note, visible: 30), "\u{2026}Good for my toast at the wedding.")
     }
 
     func testIgnoresCaseAccentsAndCurlyPunctuation() {

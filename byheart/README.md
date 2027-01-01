@@ -12,6 +12,7 @@ Open Settings, then Theme. Choose Cinder, Saltwater, Firefly, Fresco, Nocturne, 
 
 The gear in the library toolbar opens Settings: theme, quote of the day, export and import, Recently Deleted, help and the version.
 
+- **Search** looks in the words, author, source, page, note and tags of every quote. When it finds a quote by its page or its note, the list shows that part.
 - **Quote of the day** shows at the top of the library and, if you turn it on, as a daily notification. It comes from Byheart's own collection, from your library, or from both in turn. Every quote gets a turn before any repeats. The next 30 are always waiting, so opening the app once a month keeps the notifications coming.
 - **Widgets** show the quote of the day on the Home Screen in three sizes, and on the Lock Screen above or below the clock, in the colours of your theme. Tap one to open its quote. Settings, then Widgets shows how to add them.
 - **New quotes** have two buttons on the card: one shows another, the other adds the quote to your library with its topics as tags. In your library, the card has a star for your favorites instead. Pick the topics you like in Settings.

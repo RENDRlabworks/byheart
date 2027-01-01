@@ -78,7 +78,7 @@ enum DemoLibrary {
         QuoteDraft(text: "Il faut cultiver notre jardin.", author: "Voltaire", source: "Candide, ou l\u{2019}Optimisme", tags: ["work", "fran\u{00E7}ais"]),
         QuoteDraft(text: "Have nothing in your houses that you do not know to be useful, or believe to be beautiful.", author: "William Morris", source: "The Beauty of Life", tags: ["design", "simplicity"]),
         QuoteDraft(text: "There is no frigate like a book\nTo take us lands away", author: "Emily Dickinson", tags: ["reading"]),
-        QuoteDraft(text: "One cannot think well, love well, sleep well, if one has not dined well.", author: "Virginia Woolf", source: "A Room of One\u{2019}s Own", tags: ["life"]),
+        QuoteDraft(text: "One cannot think well, love well, sleep well, if one has not dined well.", author: "Virginia Woolf", source: "A Room of One\u{2019}s Own", note: "Read out at dinner last spring, and everyone laughed. Good for my toast at Claire\u{2019}s wedding in June.", tags: ["life"]),
         QuoteDraft(text: "Begin at once to live, and count each separate day as a separate life.", author: "Seneca", source: "Letters to Lucilius", tags: ["time", "stoicism", "life"]),
     ]
 }
