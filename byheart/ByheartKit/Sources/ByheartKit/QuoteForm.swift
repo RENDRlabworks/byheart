@@ -23,6 +23,8 @@ public struct QuoteForm: View {
     @State private var choices: [TagChoice] = []
     @State private var duplicate: Quote?
     @State private var problem: String?
+    /// Goes up each time, so a problem comes into view even when it is the same one again.
+    @State private var failures = 0
 
     private let mode: Mode
     private let original: QuoteDraft
@@ -45,6 +47,10 @@ public struct QuoteForm: View {
                 .scrollDismissesKeyboard(.interactively)
                 .onChange(of: duplicate) { _, found in
                     guard found != nil else { return }
+                    closeKeyboard()
+                    reveal("form", with: scroller)
+                }
+                .onChange(of: failures) {
                     closeKeyboard()
                     reveal("form", with: scroller)
                 }
@@ -190,19 +196,23 @@ public struct QuoteForm: View {
         entry.tags = TagName.unique(draft.tags + typedTag.split(separator: ",").map(String.init))
         entry = entry.cleaned
         let library = Library(context)
+        problem = nil
         do {
             switch mode {
             case .edit(let quote):
                 let isReworded = TextFold.duplicateKey(entry.text) != TextFold.duplicateKey(original.text)
-                if isReworded, !evenIfSaved, let match = library.duplicate(of: entry.text, besides: quote) { return warn(match) }
+                if isReworded, !evenIfSaved, let match = try library.duplicate(of: entry.text, besides: quote) { return warn(match) }
                 try library.update(quote, with: entry)
             case .add, .share:
-                if !evenIfSaved, let match = library.duplicate(of: entry.text) { return warn(match) }
+                if !evenIfSaved, let match = try library.duplicate(of: entry.text) { return warn(match) }
                 try library.add(entry)
             }
             onClose()
         } catch {
-            problem = "This quote could not be saved. \(error.localizedDescription)"
+            let message = "This quote could not be saved. \(error.localizedDescription)"
+            problem = message
+            failures += 1
+            AccessibilityNotification.Announcement(message).post()
         }
     }
 

@@ -93,7 +93,7 @@ final class SafekeepingTests: XCTestCase {
         try library.delete(quote)
         XCTAssertEqual(quotes.count, 0)
         XCTAssertEqual(deleted.map(\.text), ["One"])
-        XCTAssertNil(library.duplicate(of: "One"), "A deleted quote must not get in the way of saving it again")
+        XCTAssertNil(try library.duplicate(of: "One"), "A deleted quote must not get in the way of saving it again")
         XCTAssertFalse(library.isBehind(showing: 0))
 
         try library.putBack(quote)
@@ -120,8 +120,8 @@ final class SafekeepingTests: XCTestCase {
     func testTagChangesReachDeletedQuotes() throws {
         let quote = try library.add(QuoteDraft(text: "One", tags: ["a", "b", "c"]))
         try library.delete(quote)
-        try library.merge(XCTUnwrap(library.tag(named: "a")), into: XCTUnwrap(library.tag(named: "b")))
-        try library.delete(XCTUnwrap(library.tag(named: "c")))
+        try library.merge(XCTUnwrap(try library.tag(named: "a")), into: XCTUnwrap(try library.tag(named: "b")))
+        try library.delete(XCTUnwrap(try library.tag(named: "c")))
         try library.putBack(quote)
         XCTAssertEqual(quotes[0].draft.tags, ["b"])
     }
@@ -168,7 +168,7 @@ final class SafekeepingTests: XCTestCase {
         XCTAssertEqual(requests.count, DailyQuote.daysAhead)
         let first = requests[0]
         XCTAssertEqual(first.content.userInfo[DailyQuote.quoteKey] as? String, today.uuidString)
-        XCTAssertEqual(first.content.body, library.quote(today)?.draft.shareText)
+        XCTAssertEqual(first.content.body, try library.quote(today)?.draft.shareText)
         let moment = try XCTUnwrap(first.trigger as? UNCalendarNotificationTrigger).dateComponents
         XCTAssertEqual([moment.hour, moment.minute], [20, 15])
 
@@ -189,7 +189,7 @@ final class SafekeepingTests: XCTestCase {
         let daily = DailyQuote(defaults: settings)
         daily.refresh(container.mainContext, now: now)
         let gone = try XCTUnwrap(daily.today)
-        try library.delete(XCTUnwrap(library.quote(gone)))
+        try library.delete(XCTUnwrap(try library.quote(gone)))
         daily.refresh(container.mainContext, now: now)
         XCTAssertNotNil(daily.today)
         XCTAssertNotEqual(daily.today, gone)
@@ -215,7 +215,7 @@ final class SafekeepingTests: XCTestCase {
 
         daily.refresh(container.mainContext, now: now)
         XCTAssertEqual(changes, 1, "Nothing changed")
-        let quote = try XCTUnwrap(library.quote(first.id))
+        let quote = try XCTUnwrap(try library.quote(first.id))
         try library.update(quote, with: QuoteDraft(text: "Better words", author: "Ann"))
         daily.refresh(container.mainContext, now: now)
         XCTAssertEqual(changes, 2)

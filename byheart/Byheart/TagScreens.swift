@@ -5,6 +5,7 @@ import SwiftUI
 
 struct TagListScreen: View {
     @Environment(\.byheartPalette) private var palette
+    @Binding var problem: Problem?
     @Query(Library.newestFirst) private var quotes: [Quote]
     @Query private var tags: [Tag]
 
@@ -37,8 +38,10 @@ struct TagListScreen: View {
                 .padding(16)
             }
         }
+        .showing(problem)
         .primerScreen()
         .navigationTitle("Tags")
+        .onDisappear { problem = nil }
     }
 
     private func row(_ tag: Tag, count: Int) -> some View {
@@ -63,15 +66,17 @@ struct TagScreen: View {
     @Environment(\.byheartPalette) private var palette
     @Query private var matches: [Tag]
     @Query(Library.newestFirst) private var quotes: [Quote]
+    private let report: (Problem?) -> Void
 
-    init(id: UUID) {
+    init(id: UUID, report: @escaping (Problem?) -> Void) {
+        self.report = report
         _matches = Query(filter: #Predicate<Tag> { $0.uuid == id })
     }
 
     var body: some View {
         Group {
             if let tag = matches.first {
-                TagEditor(tag: tag, count: Library.tagCounts(in: quotes)[tag.uuid, default: 0])
+                TagEditor(tag: tag, count: Library.tagCounts(in: quotes)[tag.uuid, default: 0], report: report)
             } else {
                 Text("This tag was deleted.").foregroundStyle(palette.textMuted).primerScreen()
             }
@@ -84,6 +89,8 @@ private struct TagEditor: View {
     @Environment(\.byheartPalette) private var palette
     let tag: Tag
     let count: Int
+    /// Takes what goes wrong after this screen has closed.
+    let report: (Problem?) -> Void
 
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
@@ -93,12 +100,13 @@ private struct TagEditor: View {
     @State private var clash: Tag?
     @State private var isMerging = false
     @State private var isConfirming = false
-    @State private var leave: (() throws -> Void)?
+    @State private var leave: (() -> Void)?
     @State private var problem: String?
 
-    init(tag: Tag, count: Int) {
+    init(tag: Tag, count: Int, report: @escaping (Problem?) -> Void) {
         self.tag = tag
         self.count = count
+        self.report = report
         _name = State(initialValue: tag.name)
         _hex = State(initialValue: tag.colorHex)
     }
@@ -131,7 +139,7 @@ private struct TagEditor: View {
         }
         .sheet(isPresented: $isMerging) {
             MergeSheet(tag: tag, count: count) { target in
-                close { try Library(context).merge(tag, into: target) }
+                close(orSay: "This tag could not be merged.") { try Library(context).merge(tag, into: target) }
             }
         }
         .sheet(isPresented: $isConfirming) {
@@ -140,10 +148,10 @@ private struct TagEditor: View {
                 message: count == 0 ? "No quotes use this tag." : "\(quotes) will lose this tag. The quotes stay.",
                 action: "Delete tag"
             ) {
-                close { try Library(context).delete(tag) }
+                close(orSay: "This tag could not be deleted.") { try Library(context).delete(tag) }
             }
         }
-        .onDisappear { try? leave?() }
+        .onDisappear { leave?() }
     }
 
     private var quotes: String { count == 1 ? "1 quote" : "\(count) quotes" }
@@ -163,7 +171,7 @@ private struct TagEditor: View {
                 Notice(.attention, symbol: "exclamationmark.triangle") {
                     Text("You already have a tag called \u{201C}\(clash.name)\u{201D}.")
                     Button("Merge into \u{201C}\(clash.name)\u{201D}") {
-                        close { try Library(context).merge(tag, into: clash) }
+                        close(orSay: "This tag could not be merged.") { try Library(context).merge(tag, into: clash) }
                     }
                     .buttonStyle(PrimerButtonStyle())
                 }
@@ -208,21 +216,23 @@ private struct TagEditor: View {
 
     private func save() {
         let library = Library(context)
-        if let other = library.tag(named: name), other.uuid != tag.uuid {
-            clash = other
-            return
-        }
         do {
+            if let other = try library.tag(named: name), other.uuid != tag.uuid {
+                clash = other
+                return
+            }
             try library.update(tag, name: name, colorHex: hex)
             dismiss()
         } catch {
-            problem = "This tag could not be saved. \(error.localizedDescription)"
+            let message = "This tag could not be saved. \(error.localizedDescription)"
+            problem = message
+            AccessibilityNotification.Announcement(message).post()
         }
     }
 
     /// Goes back first and removes the tag once this screen is gone, so it never flashes empty.
-    private func close(then change: @escaping () throws -> Void) {
-        leave = change
+    private func close(orSay message: String, then change: @escaping () throws -> Void) {
+        leave = { Problem.attempt(message, report: report, change: change) }
         dismiss()
     }
 }

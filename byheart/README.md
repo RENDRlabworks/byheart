@@ -37,12 +37,13 @@ iCloud needs a paid Apple Developer account. To use other identifiers, change `B
 - `ByheartKit/Sources/ByheartKit` has the SwiftData models, `Library` (every change goes through it), the shared theme palettes, and the quote form both targets show.
 - `Byheart` is the app, `ByheartShare` the share extension and `ByheartWidget` the widget.
 
-Five things worth knowing before changing anything:
+Six things worth knowing before changing anything:
 
 - **Only the app syncs.** The extension writes to the shared store and the app uploads it, either when opened or in a background refresh that iOS schedules. Two processes syncing one store conflict with each other ([TN3164](https://developer.apple.com/documentation/technotes/tn3164-debugging-the-synchronization-of-nspersistentcloudkitcontainer)).
 - **Tags can arrive twice.** CloudKit allows no unique constraints, so two offline phones can both create the same tag. `Library.mergeRepeatedTags` folds them together.
 - **The widget never opens the library.** iOS stops an extension that still holds a shared database when it goes to sleep. The app leaves the coming 30 quotes in the shared settings instead (`DailyPages`) and asks iOS to draw the widget again when they or the theme change.
 - **Every kind of notification keeps to its own.** iOS has one queue for the whole app, with room for 64. `NotificationSchedule` replaces the notifications of one kind, known by how their identifiers start, and never touches the rest.
+- **No change fails quietly.** When a save is turned down, `Library` puts everything back. Screens make their changes through `Problem.attempt`, which says what did not work and offers the same change again. Launch with `-demo -demo-refusing` to see it.
 - **Tag membership is read from `Quote.tags`,** never from `Tag.quotes`, which can lag after the extension saves.
 
 ## The collection of new quotes

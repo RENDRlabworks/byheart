@@ -40,9 +40,9 @@ final class LibraryTests: XCTestCase {
 
     func testDuplicateIgnoresPunctuationAndItself() throws {
         let quote = try add("Don\u{2019}t panic!")
-        XCTAssertEqual(library.duplicate(of: "\u{201C}don't  PANIC\u{201D}")?.uuid, quote.uuid)
-        XCTAssertNil(library.duplicate(of: "don't panic", besides: quote))
-        XCTAssertNil(library.duplicate(of: "do panic"))
+        XCTAssertEqual(try library.duplicate(of: "\u{201C}don't  PANIC\u{201D}")?.uuid, quote.uuid)
+        XCTAssertNil(try library.duplicate(of: "don't panic", besides: quote))
+        XCTAssertNil(try library.duplicate(of: "do panic"))
     }
 
     func testDeletingAQuoteKeepsItsTags() throws {
@@ -71,7 +71,7 @@ final class LibraryTests: XCTestCase {
         try add("One", tags: ["a"])
         try library.update(tags[0], name: " #New  name ", colorHex: "d73a4a")
         XCTAssertEqual(quotes[0].draft.tags, ["New name"])
-        XCTAssertEqual(library.tag(named: "new NAME")?.colorHex, "d73a4a")
+        XCTAssertEqual(try library.tag(named: "new NAME")?.colorHex, "d73a4a")
     }
 
     /// What arrives when two offline phones both create the same tag and then sync.
@@ -105,7 +105,7 @@ final class LibraryTests: XCTestCase {
         try add("Same words")
         try library.update(tags[0], name: "renamed", colorHex: "abcdef")
         try add("gone", tags: ["unused"])
-        try library.delete(XCTUnwrap(library.duplicate(of: "gone")))
+        try library.delete(XCTUnwrap(try library.duplicate(of: "gone")))
 
         var first = try library.backup()
         first.exportedAt = Date(timeIntervalSince1970: 0)

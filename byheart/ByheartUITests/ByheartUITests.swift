@@ -216,6 +216,160 @@ final class ByheartUITests: XCTestCase {
         app.buttons["Back"].firstMatch.tap()
         waitForCount("8 quotes")
         XCTAssertTrue(row("The mind converts").exists)
+        XCTAssertFalse(app.buttons["Undo"].exists, "It offers to undo something that may be gone for good")
+    }
+
+    private func waitForProblem(_ text: String) {
+        let problem = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", text)).firstMatch
+        XCTAssertTrue(problem.waitForExistence(timeout: 5), "Expected \(text)")
+    }
+
+    private func tryAgain() {
+        app.buttons["Try again"].tap()
+        XCTAssertTrue(app.buttons["Try again"].waitForNonExistence(timeout: 5), "It did not work the second time")
+    }
+
+    /// Every other save is turned down here, so each change fails once and works when it is tried again.
+    func testSayingWhatFailedInTheLibrary() {
+        launch("-demo", "-demo-refusing")
+        waitForCount("8 quotes")
+        let star = app.buttons["daily-favorite"]
+        XCTAssertEqual(star.label, "Remove favorite")
+        star.tap()
+        waitForProblem("This favorite could not be changed.")
+        XCTAssertEqual(star.label, "Remove favorite", "The star changed, but that was not saved")
+        sleep(1)
+        snap("failed-favorite")
+        tryAgain()
+        wait(for: [expectation(for: NSPredicate(format: "label == 'Favorite'"), evaluatedWith: star)], timeout: 5)
+
+        hold("The mind converts")
+        app.buttons["Delete"].tap()
+        waitForProblem("This quote could not be deleted.")
+        waitForCount("8 quotes")
+        tryAgain()
+        waitForCount("7 quotes")
+        app.buttons["Undo"].tap()
+        waitForProblem("This quote could not be put back.")
+        waitForCount("7 quotes")
+        tryAgain()
+        waitForCount("8 quotes")
+        XCTAssertTrue(row("The mind converts").exists)
+    }
+
+    func testSayingWhatFailedOnOtherScreens() {
+        launch("-demo", "-demo-refusing")
+        waitForCount("8 quotes")
+        rows.firstMatch.tap()
+        let bar = app.navigationBars.buttons
+        XCTAssertTrue(bar["Remove favorite"].waitForExistence(timeout: 5))
+        bar["Remove favorite"].tap()
+        waitForProblem("This favorite could not be changed.")
+        XCTAssertTrue(bar["Remove favorite"].exists, "The star changed, but that was not saved")
+        sleep(1)
+        snap("failed-quote")
+        tryAgain()
+        XCTAssertTrue(bar["Favorite"].waitForExistence(timeout: 5))
+
+        app.buttons["Delete"].tap()
+        XCTAssertTrue(app.buttons["confirm"].waitForExistence(timeout: 5))
+        app.buttons["confirm"].tap()
+        waitForProblem("This quote could not be deleted.")
+        waitForCount("8 quotes")
+        tryAgain()
+        waitForCount("7 quotes")
+
+        openSettings()
+        app.buttons["settings-Recently Deleted"].tap()
+        waitForCount("2 deleted quotes")
+        app.buttons["put-back"].firstMatch.tap()
+        waitForProblem("This quote could not be put back.")
+        waitForCount("2 deleted quotes")
+        sleep(1)
+        snap("failed-deleted")
+        tryAgain()
+        waitForCount("1 deleted quote")
+        app.buttons["Delete all now"].tap()
+        XCTAssertTrue(app.buttons["confirm"].waitForExistence(timeout: 5))
+        app.buttons["confirm"].tap()
+        waitForProblem("This quote could not be deleted.")
+        waitForCount("1 deleted quote")
+        tryAgain()
+        XCTAssertTrue(app.staticTexts["Nothing here"].waitForExistence(timeout: 5))
+        app.buttons["Back"].firstMatch.tap()
+        app.buttons["Back"].firstMatch.tap()
+        waitForCount("8 quotes")
+    }
+
+    func testSayingWhatFailedWithTagsAndForms() {
+        launch("-demo", "-demo-refusing")
+        waitForCount("8 quotes")
+        app.buttons["Add quote"].firstMatch.tap()
+        write("Simplify, simplify.", in: "quote-input")
+        app.buttons["save"].tap()
+        waitForProblem("This quote could not be saved.")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+        sleep(1)
+        snap("failed-form")
+        app.buttons["save"].tap()
+        waitForCount("9 quotes")
+
+        app.buttons["Tags"].firstMatch.tap()
+        waitForCount("8 tags")
+        app.buttons["tag-reading"].tap()
+        write("s", in: "tag-name")
+        app.buttons["save-tag"].tap()
+        waitForProblem("This tag could not be saved.")
+        app.buttons["save-tag"].tap()
+        XCTAssertTrue(app.buttons["tag-readings"].waitForExistence(timeout: 5))
+
+        app.buttons["tag-readings"].tap()
+        app.buttons["Delete tag"].tap()
+        XCTAssertTrue(app.buttons["confirm"].waitForExistence(timeout: 5))
+        app.buttons["confirm"].tap()
+        waitForProblem("This tag could not be deleted.")
+        waitForCount("8 tags")
+        sleep(1)
+        snap("failed-tag")
+        tryAgain()
+        waitForCount("7 tags")
+
+        app.buttons["tag-work"].tap()
+        app.buttons["Merge into another tag"].tap()
+        app.buttons["merge-life"].tap()
+        app.buttons["merge"].tap()
+        waitForProblem("This tag could not be merged.")
+        waitForCount("7 tags")
+        XCTAssertEqual(app.buttons["tag-life"].label, "life, 3 quotes")
+        tryAgain()
+        waitForCount("6 tags")
+        XCTAssertEqual(app.buttons["tag-life"].label, "life, 5 quotes")
+    }
+
+    func testSayingWhatFailedWithANewQuote() {
+        launch("-demo", "-demo-new", "-demo-refusing")
+        waitForCount("8 quotes")
+        let card = app.buttons["daily-quote"], add = app.buttons["daily-add"]
+        add.tap()
+        waitForProblem("This quote could not be added.")
+        waitForCount("8 quotes")
+        XCTAssertTrue(add.exists)
+        tryAgain()
+        XCTAssertTrue(app.staticTexts["Added to your library"].waitForExistence(timeout: 5))
+        waitForCount("9 quotes")
+
+        app.terminate()
+        launch("-demo", "-demo-new", "-demo-refusing")
+        waitForCount("8 quotes")
+        card.tap()
+        XCTAssertTrue(app.buttons["add-new-quote"].waitForExistence(timeout: 5))
+        app.buttons["add-new-quote"].tap()
+        waitForProblem("This quote could not be added.")
+        XCTAssertTrue(app.buttons["add-new-quote"].exists)
+        tryAgain()
+        XCTAssertTrue(app.buttons["Edit"].waitForExistence(timeout: 5))
+        app.buttons["Back"].firstMatch.tap()
+        waitForCount("9 quotes")
     }
 
     func testQuoteOfTheDay() {

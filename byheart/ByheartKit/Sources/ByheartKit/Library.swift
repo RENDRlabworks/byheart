@@ -31,8 +31,8 @@ public struct Library {
         return descriptor
     }
 
-    public func quote(_ id: UUID) -> Quote? {
-        try? context.fetch(FetchDescriptor<Quote>(predicate: #Predicate<Quote> { $0.uuid == id })).first
+    public func quote(_ id: UUID) throws -> Quote? {
+        try context.fetch(FetchDescriptor<Quote>(predicate: #Predicate<Quote> { $0.uuid == id })).first
     }
 
     public static func tagCounts(in quotes: [Quote]) -> [UUID: Int] {
@@ -49,16 +49,16 @@ public struct Library {
     }
 
     /// A saved quote with the same words, ignoring case, accents, punctuation and spacing.
-    public func duplicate(of text: String, besides quote: Quote? = nil) -> Quote? {
+    public func duplicate(of text: String, besides quote: Quote? = nil) throws -> Quote? {
         let key = TextFold.duplicateKey(text)
-        return try? context.fetch(Self.newestFirst).first {
+        return try context.fetch(Self.newestFirst).first {
             $0.uuid != quote?.uuid && TextFold.duplicateKey($0.text) == key
         }
     }
 
-    public func tag(named name: String) -> Tag? {
+    public func tag(named name: String) throws -> Tag? {
         let key = TagName.key(name)
-        return try? tags().first { TagName.key($0.name) == key }
+        return try tags().first { TagName.key($0.name) == key }
     }
 
     /// True when another process, meaning the share extension, saved quotes this context has not loaded.
@@ -76,7 +76,7 @@ public struct Library {
     /// Adds a quote from the collection under the id it has there. One that was deleted comes back.
     @discardableResult
     public func add(_ new: CatalogQuote, tags: [String]) throws -> Quote {
-        if let known = quote(new.id) {
+        if let known = try quote(new.id) {
             if known.dateDeleted != nil { try putBack(known) }
             return known
         }
@@ -145,6 +145,7 @@ public struct Library {
     }
 
     public func delete(_ tag: Tag) throws {
+        guard tag.isStored else { return }
         try saving {
             // Quotes in Recently Deleted count too, or they would come back with a tag that is gone.
             for quote in try context.fetch(Self.descriptor()) where quote.has(tag) {
@@ -155,7 +156,7 @@ public struct Library {
     }
 
     public func merge(_ tag: Tag, into target: Tag) throws {
-        guard tag.uuid != target.uuid else { return }
+        guard tag.isStored, tag.uuid != target.uuid else { return }
         try saving { try move(from: tag, to: target) }
     }
 
@@ -233,6 +234,9 @@ public struct Library {
     private func saving<Result>(_ change: () throws -> Result) throws -> Result {
         do {
             let result = try change()
+            #if DEBUG
+            try Self.willSave?()
+            #endif
             try context.save()
             return result
         } catch {
@@ -240,6 +244,11 @@ public struct Library {
             throw error
         }
     }
+
+    #if DEBUG
+    /// Lets tests turn down a save, the way a full iPhone would.
+    public static var willSave: (() throws -> Void)?
+    #endif
 }
 
 public struct TagChoice: Equatable, Sendable {
@@ -252,6 +261,11 @@ private extension Quote {
     func has(_ tag: Tag) -> Bool {
         tags?.contains { $0.uuid == tag.uuid } ?? false
     }
+}
+
+private extension Tag {
+    /// False once its deletion was saved, when there is nothing left to change.
+    var isStored: Bool { modelContext != nil }
 }
 
 /// Finds tags by name and creates the missing ones, each with the least used colour.

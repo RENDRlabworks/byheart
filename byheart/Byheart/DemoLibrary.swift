@@ -6,7 +6,8 @@ import SwiftUI
 
 /// Sample quotes in memory, for UI tests and screenshots. Launch with `-demo` or `-demo-empty`,
 /// add `-demo-backup-due` to see the reminder, `-demo-new` for a quote of the day that is not in the library,
-/// and `-demo-long` for a ninth quote that is too long for a square picture.
+/// `-demo-long` for a ninth quote that is too long for a square picture, and `-demo-refusing` to have
+/// every other save turned down, so each change fails once and works when it is tried again.
 enum DemoLibrary {
     static var isRequested: Bool { !Set(["-demo", "-demo-empty"]).isDisjoint(with: arguments) }
     private static var arguments: [String] { ProcessInfo.processInfo.arguments }
@@ -26,8 +27,16 @@ enum DemoLibrary {
         }
         let gone = try library.add(QuoteDraft(text: "The unexamined life is not worth living.", author: "Socrates", source: "Apology"))
         try library.delete(gone, now: Date(timeIntervalSinceNow: -12 * 86_400))
+        if arguments.contains("-demo-refusing") {
+            Library.willSave = {
+                isRefusing.toggle()
+                if isRefusing { throw CocoaError(.fileWriteOutOfSpace) }
+            }
+        }
         return container
     }
+
+    @MainActor private static var isRefusing = false
 
     /// Every launch starts the same way, except for the theme, which a test expects to be remembered.
     @MainActor
