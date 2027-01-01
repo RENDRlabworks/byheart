@@ -267,6 +267,69 @@ final class SafekeepingTests: XCTestCase {
         XCTAssertEqual(try container.mainContext.fetchCount(Library.newestFirst), 2, "It came back instead of being added again")
     }
 
+    /// New quotes with a daily notification, and today's quote already added to the library.
+    private func addTodaysQuote(from catalog: Catalog) throws -> (daily: DailyQuote, settings: UserDefaults, added: Quote) {
+        let settings = try emptySettings()
+        settings.set(DailySource.new.rawValue, forKey: DailyQuote.sourceKey)
+        settings.set(true, forKey: DailyQuote.notifiesKey)
+        let daily = DailyQuote(defaults: settings, catalog: catalog)
+        daily.refresh(container.mainContext, now: now)
+        let added = try library.add(XCTUnwrap(daily.today.flatMap(catalog.quote)), tags: [])
+        daily.refresh(container.mainContext, now: now)
+        XCTAssertEqual(daily.today, added.uuid, "It stays for the rest of the day")
+        return (daily, settings, added)
+    }
+
+    /// Every quote that waits for the widget or as a notification.
+    private func waiting(_ daily: DailyQuote, _ settings: UserDefaults) throws -> Set<UUID> {
+        let pages = try XCTUnwrap(DailyPages.saved(in: settings)).pages.map(\.id)
+        let notified = daily.requests(container.mainContext, now: now).compactMap {
+            ($0.content.userInfo[DailyQuote.quoteKey] as? String).flatMap(UUID.init(uuidString:))
+        }
+        return Set(pages + notified)
+    }
+
+    func testANewQuoteDeletedTheSameDayIsGone() throws {
+        let (daily, settings, added) = try addTodaysQuote(from: collection)
+        XCTAssertTrue(try waiting(daily, settings).contains(added.uuid))
+
+        try library.delete(added)
+        daily.refresh(container.mainContext, now: now)
+        let next = try XCTUnwrap(daily.today, "Another quote takes its place")
+        XCTAssertNotEqual(next, added.uuid, "A deleted quote was offered again")
+        XCTAssertEqual(try waiting(daily, settings), Set(daily.catalog.quotes.map(\.id)).subtracting([added.uuid]))
+
+        try library.putBack(added)
+        daily.refresh(container.mainContext, now: now)
+        XCTAssertEqual(daily.today, next, "The day keeps its quote")
+        XCTAssertFalse(try waiting(daily, settings).contains(added.uuid), "It is in the library, so it is not new")
+        XCTAssertEqual(try container.mainContext.fetch(Library.newestFirst).map(\.uuid), [added.uuid], "It came back once")
+    }
+
+    func testTheOnlyNewQuoteDeletedTheSameDayLeavesNothing() throws {
+        let only = Catalog(version: 1, topics: [.init(id: "time", name: "Time")], quotes: [
+            CatalogQuote(id: UUID(), text: "The only one", author: "Seneca", topics: ["time"]),
+        ])
+        let (daily, settings, added) = try addTodaysQuote(from: only)
+        try library.delete(added)
+        daily.refresh(container.mainContext, now: now)
+        XCTAssertNil(daily.today)
+        XCTAssertEqual(try waiting(daily, settings), [])
+    }
+
+    func testAQuoteErasedTheSameDayWaitsForAllOthers() throws {
+        let (daily, _, added) = try addTodaysQuote(from: collection)
+        let id = added.uuid
+        try library.delete(added)
+        daily.refresh(container.mainContext, now: now)
+        try library.emptyTrash(onlyExpired: false)
+        // The other eleven come first.
+        for day in 0..<11 {
+            daily.refresh(container.mainContext, now: now + Double(day) * 86_400)
+            XCTAssertNotEqual(daily.today, id, "An erased quote came back before the others had a turn")
+        }
+    }
+
     func testTopicsAndAnother() throws {
         let settings = try emptySettings()
         settings.set(DailySource.new.rawValue, forKey: DailyQuote.sourceKey)
