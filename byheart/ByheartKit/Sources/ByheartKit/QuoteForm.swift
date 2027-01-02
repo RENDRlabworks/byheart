@@ -47,10 +47,13 @@ public struct QuoteForm: View {
     @State private var isFinished = false
 
     private let mode: Mode
+    private let holdOpen: (Bool) -> Void
     private let onClose: () -> Void
 
-    public init(_ mode: Mode, onClose: @escaping () -> Void) {
+    /// `holdOpen` hears whether a swipe may close the form. Only a sheet that SwiftUI did not open has to ask for it.
+    public init(_ mode: Mode, holdOpen: @escaping (Bool) -> Void = { _ in }, onClose: @escaping () -> Void) {
         self.mode = mode
+        self.holdOpen = holdOpen
         self.onClose = onClose
         let start = Self.start(of: mode)
         _work = State(initialValue: start)
@@ -107,6 +110,7 @@ public struct QuoteForm: View {
         }
         .tint(palette.tint)
         .interactiveDismissDisabled(isUnsaved)
+        .onChange(of: isUnsaved) { _, now in holdOpen(now) }
         .sheet(item: $asking, onDismiss: discard, content: question)
         .onAppear(perform: begin)
         .onChange(of: work.draft.text) { duplicate = nil }
@@ -389,7 +393,7 @@ private struct Keeping: ViewModifier {
             .onChange(of: scenePhase) { _, phase in
                 if phase != .active { keep() }
             }
-            // The share sheet hears it from the app that opened it.
+            // In the share sheet the phase never changes. The app that opened it says when it goes away.
             .onReceive(NotificationCenter.default.publisher(for: .NSExtensionHostWillResignActive).receive(on: DispatchQueue.main)) { _ in keep() }
             .onDisappear(perform: keep)
     }

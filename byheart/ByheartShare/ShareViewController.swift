@@ -26,8 +26,10 @@ final class ShareViewController: UIViewController {
         let close: () -> Void = { [weak self] in
             self?.extensionContext?.completeRequest(returningItems: nil)
         }
+        // iOS only asks this controller, not the one the form is in.
+        let holdOpen: (Bool) -> Void = { [weak self] in self?.isModalInPresentation = $0 }
         let root = ShareScreen(
-            store: Result { try ByheartStore.open(.shareExtension) }, draft: draft, close: close
+            store: Result { try ByheartStore.open(.shareExtension) }, draft: draft, holdOpen: holdOpen, close: close
         )
         .environment(\.byheartPalette, palette)
         .preferredColorScheme(palette.scheme)
@@ -44,12 +46,13 @@ final class ShareViewController: UIViewController {
 private struct ShareScreen: View {
     let store: Result<ModelContainer, Error>
     let draft: QuoteDraft
+    let holdOpen: (Bool) -> Void
     let close: () -> Void
 
     var body: some View {
         switch store {
         case .success(let container):
-            QuoteForm(.share(draft), onClose: close).modelContainer(container)
+            QuoteForm(.share(draft), holdOpen: holdOpen, onClose: close).modelContainer(container)
         case .failure(let error):
             VStack(alignment: .leading, spacing: 16) {
                 Notice(.danger, symbol: "exclamationmark.octagon") {
