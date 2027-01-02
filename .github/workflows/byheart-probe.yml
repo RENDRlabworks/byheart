@@ -1,6 +1,6 @@
 name: Byheart probe
 
-# Temporary: finds out why the file picker sometimes ignores every tap on a file.
+# Temporary: checks that the Files test works every time once the file services of the simulator were started again.
 on:
   push:
     branches: ["claude/confident-euler-v3se6j"]
@@ -21,14 +21,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [plain-1, plain-2, library-1, library-2]
+        part: [stop-1, stop-2, kill-1, stop-3, kill-2]
     defaults:
       run:
         working-directory: byheart
     env:
       XCODE: -project Byheart.xcodeproj -scheme Byheart -derivedDataPath build CODE_SIGN_IDENTITY=-
       SHOW: "error:|warning: .*[Bb]yheart|Test [Cc]ase|Executed|\\*\\* "
-      WATCH: process CONTAINS "DocumentManager" OR process CONTAINS[c] "fileprovider" OR process CONTAINS[c] "filecoordination" OR process CONTAINS "LocalStorage" OR process == "Byheart" OR sender CONTAINS "DocumentManager" OR sender CONTAINS "FileProvider"
+      WATCH: process CONTAINS "DocumentManager" OR process CONTAINS[c] "fileprovider" OR process CONTAINS[c] "filecoordination" OR process CONTAINS "LocalStorage" OR process CONTAINS "revisiond" OR process == "Byheart" OR sender CONTAINS "DocumentManager" OR sender CONTAINS "FileProvider"
     steps:
       - uses: actions/checkout@v5
       - name: Pick the simulator
@@ -39,48 +39,43 @@ jobs:
           echo "PHONE=platform=iOS Simulator,id=$id" >> "$GITHUB_ENV"
           xcrun simctl boot "$id" || true
       - name: Build
-        id: build
         run: |
           set -o pipefail
           xcodebuild build-for-testing $XCODE -destination "$PHONE" 2>&1 | tee "$RUNNER_TEMP/out/build.log" | grep -E "$SHOW"
-      - name: Library tests
-        if: startsWith(matrix.part, 'library')
-        run: |
-          set -o pipefail
-          xcodebuild test-without-building $XCODE -destination "$PHONE" -only-testing:ByheartTests \
-            2>&1 | tee "$RUNNER_TEMP/out/unit.log" | grep -E "$SHOW" | tail -5
       - name: Files tests
         run: |
-          cat > "$RUNNER_TEMP/try.sh" <<'TRY'
-          # try.sh NAME: runs the Files test once, with the log of everything that has to do with files.
-          name=$1
-          xcrun simctl spawn "$SIMULATOR" log stream --level debug --style compact --predicate "$WATCH" > "$RUNNER_TEMP/out/$name-system.log" 2>&1 &
-          watcher=$!
-          xcodebuild test-without-building $XCODE -destination "$PHONE" -resultBundlePath "$RUNNER_TEMP/$name.xcresult" \
-            -only-testing:ByheartUITests/FilesTests 2>&1 | tee "$RUNNER_TEMP/out/$name.log" | grep -E "$SHOW"
-          result=${PIPESTATUS[0]}
-          kill $watcher
-          xcrun simctl spawn "$SIMULATOR" launchctl list > "$RUNNER_TEMP/out/$name-services.txt" 2>&1
-          echo "RESULT $name $result"
-          [ "$result" = 0 ]
-          TRY
+          set +e
+          services() {
+            xcrun simctl spawn "$SIMULATOR" launchctl list | awk '$3 == "com.apple.FileProvider" || $3 == "com.apple.FileCoordination" {print $3 "=" $1}' | sort | tr '\n' ' '
+          }
+          restart() {
+            before=$(services)
+            case "${{ matrix.part }}" in
+              stop*) for service in FileProvider FileCoordination; do xcrun simctl spawn "$SIMULATOR" launchctl stop "com.apple.$service"; done ;;
+              kill*) kill $(echo "$before" | tr ' ' '\n' | sed -n 's/.*=\([0-9][0-9]*\)$/\1/p') ;;
+            esac
+            sleep 5
+            echo "SERVICES before: $before after: $(services)"
+          }
+          failed=0
           xcrun simctl bootstatus "$SIMULATOR"
-          try() { bash "$RUNNER_TEMP/try.sh" "$1"; }
-          try 1-first && { try 2-again; try 3-again; exit 0; }
-          try 2-again && exit 0
-          echo "Without the services for files"
-          for name in $(awk '$1 ~ /^[0-9]+$/ && tolower($3) ~ /fileprovider|documentmanager|filecoord/ {print $1}' "$RUNNER_TEMP/out/2-again-services.txt"); do
-            xcrun simctl spawn "$SIMULATOR" kill "$name" || kill "$name" || true
+          for name in 1 2 3; do
+            rm -fv ~/Library/Developer/CoreSimulator/Devices/"$SIMULATOR"/data/Containers/Shared/AppGroup/*/"File Provider Storage"/Byheart*.json
+            restart
+            xcrun simctl spawn "$SIMULATOR" log stream --level debug --style compact --predicate "$WATCH" > "$RUNNER_TEMP/out/$name-system.log" 2>&1 &
+            watcher=$!
+            xcodebuild test-without-building $XCODE -destination "$PHONE" -resultBundlePath "$RUNNER_TEMP/$name.xcresult" \
+              -only-testing:ByheartUITests/FilesTests 2>&1 | tee "$RUNNER_TEMP/out/$name.log" | grep -E "$SHOW"
+            result=${PIPESTATUS[0]}
+            kill $watcher
+            echo "RESULT $name $result"
+            [ "$result" = 0 ] || failed=1
           done
-          sleep 5
-          try 3-services && exit 0
-          echo "After a restart"
-          xcrun simctl shutdown "$SIMULATOR"; xcrun simctl boot "$SIMULATOR"; xcrun simctl bootstatus "$SIMULATOR"
-          try 4-restart || true
+          exit $failed
       - name: Collect
         if: always()
         run: |
-          for name in 1-first 2-again 3-again 3-services 4-restart; do
+          for name in 1 2 3; do
             [ -d "$RUNNER_TEMP/$name.xcresult" ] || continue
             xcrun xcresulttool export attachments --path "$RUNNER_TEMP/$name.xcresult" --output-path "$RUNNER_TEMP/out/shots-$name" || true
             find "$RUNNER_TEMP/out/shots-$name" -size +20M -delete
