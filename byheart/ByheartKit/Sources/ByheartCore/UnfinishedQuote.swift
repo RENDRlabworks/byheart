@@ -28,22 +28,22 @@ public struct UnfinishedQuote: Codable, Equatable, Identifiable, Sendable {
     /// Takes over what changed in the saved quote in the meantime, and keeps every change that was made here.
     /// False when both changed the same part. Then this one stays as it is, and a person has to pick.
     public mutating func follow(_ saved: QuoteDraft) -> Bool {
+        let (mine, before, now) = (draft.cleaned, original.cleaned, saved.cleaned)
         var fits = true
         for part in [\QuoteDraft.text, \.author, \.source, \.page, \.note] {
-            let (mine, before, now) = (draft.cleaned[keyPath: part], original.cleaned[keyPath: part], saved[keyPath: part])
-            if mine == before || mine == now {
-                draft[keyPath: part] = now
-            } else if now != before {
+            if [before[keyPath: part], now[keyPath: part]].contains(mine[keyPath: part]) {
+                draft[keyPath: part] = now[keyPath: part]
+            } else if before[keyPath: part] != now[keyPath: part] {
                 fits = false
                 continue
             }
-            original[keyPath: part] = now
+            original[keyPath: part] = now[keyPath: part]
         }
-        let before = Set(original.tags.map(TagName.key)), mine = Set(draft.tags.map(TagName.key))
-        let removed = before.subtracting(mine)
-        let added = draft.tags.filter { !before.contains(TagName.key($0)) }
-        draft.tags = TagName.unique(saved.tags.filter { !removed.contains(TagName.key($0)) } + added)
-        original.tags = saved.tags
+        let old = Set(before.tags.map(TagName.key)), kept = Set(mine.tags.map(TagName.key))
+        let removed = old.subtracting(kept)
+        let added = mine.tags.filter { !old.contains(TagName.key($0)) }
+        draft.tags = TagName.unique(now.tags.filter { !removed.contains(TagName.key($0)) } + added)
+        original.tags = now.tags
         return fits
     }
 }

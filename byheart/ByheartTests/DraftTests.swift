@@ -182,6 +182,19 @@ final class DraftTests: XCTestCase {
         XCTAssertEqual(edit.draft.page, "43")
         XCTAssertFalse(edit.follow(now), "The next time it has to say so again")
         XCTAssertTrue(edit.isChanged)
+        edit.draft.note = "Theirs "
+        XCTAssertTrue(edit.follow(now))
+        XCTAssertFalse(edit.isChanged, "Now both say the same")
+    }
+
+    func testAddingTheSameTagInBothPlacesMakesOne() {
+        var edit = UnfinishedQuote(from: saved)
+        edit.draft.tags += ["Caf\u{E9}"]
+        var now = saved
+        now.tags += ["cafe"]
+        XCTAssertTrue(edit.follow(now))
+        XCTAssertEqual(edit.draft.tags, ["life", "work", "cafe"])
+        XCTAssertFalse(edit.isChanged)
     }
 
     /// The app can be closed right after it saved, before it forgot the draft.
