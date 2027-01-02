@@ -151,6 +151,10 @@ final class SafekeepingTests: XCTestCase {
         }
         let quote = try library.add(QuoteDraft(text: "One", tags: ["a"]))
         XCTAssertTrue(try isRemembered { try library.update(quote, with: QuoteDraft(text: "One", note: "Why", tags: ["a"])) })
+        XCTAssertFalse(try isRemembered { try library.update(quote, with: quote.draft) }, "It was saved as it was")
+        let tag = try XCTUnwrap(try library.tag(named: "a"))
+        XCTAssertTrue(try isRemembered { try library.update(tag, name: "b", colorHex: tag.colorHex) })
+        XCTAssertFalse(try isRemembered { try library.update(tag, name: " b", colorHex: tag.colorHex) }, "It was saved as it was")
         let file = try library.backup()
         XCTAssertFalse(try isRemembered { _ = try library.restore(file) }, "All of it was here")
         XCTAssertTrue(try isRemembered { try library.delete(quote) })

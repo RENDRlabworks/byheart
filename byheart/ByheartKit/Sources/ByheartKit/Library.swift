@@ -105,6 +105,8 @@ public struct Library {
     }
 
     public func update(_ quote: Quote, with draft: QuoteDraft) throws {
+        // Saved as it was, so an export still has all of it.
+        guard draft.cleaned != quote.draft else { return }
         try saving {
             var shelf = TagShelf(try tags(), context)
             apply(draft.cleaned, to: quote, using: &shelf)
@@ -152,8 +154,10 @@ public struct Library {
     // MARK: Tags
 
     public func update(_ tag: Tag, name: String, colorHex: String) throws {
+        let name = TagName.clean(name)
+        guard (name, colorHex) != (tag.name, tag.colorHex) else { return }
         try saving {
-            tag.name = TagName.clean(name)
+            tag.name = name
             tag.colorHex = colorHex
         }
     }
