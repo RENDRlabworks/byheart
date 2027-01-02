@@ -31,13 +31,21 @@ struct RootView: View {
     @State private var isAdding = false
     @State private var editing: Quote?
     @State private var sharing: SharedQuote?
+    /// Left in the share sheet of another app before it was saved.
+    @State private var unfinished: UnfinishedQuote?
+    @State private var finishing: UnfinishedQuote?
+    @State private var discarding: UnfinishedQuote?
     @State private var reloads = 0
     private let router = NotificationRouter.shared
 
     var body: some View {
         NavigationStack(path: $path) {
             QuoteListScreen(
-                browsing: browsing, today: daily.today, new: daily.today.flatMap(daily.catalog.quote), act: act, actOnNew: actOnNew,
+                browsing: browsing, today: daily.today, new: daily.today.flatMap(daily.catalog.quote),
+                unfinished: unfinished.map { quote in
+                    UnfinishedNotice(quote: quote, resume: { finishing = quote }, discard: { discarding = quote })
+                },
+                act: act, actOnNew: actOnNew,
                 add: { isAdding = true }, export: { path.append(.transfer) }, changed: refreshDaily, reload: { reloads += 1 }
             )
                 .id(reloads)
@@ -64,9 +72,21 @@ struct RootView: View {
         .sheet(item: $editing) { quote in
             QuoteForm(.edit(quote)) { editing = nil }
         }
+        .sheet(item: $finishing, onDismiss: lookInShareSheet) { quote in
+            QuoteForm(.finish(quote)) { finishing = nil }
+        }
+        .sheet(item: $discarding) { quote in
+            ConfirmSheet(title: "Discard this quote?", message: "You have not saved it, and this cannot be undone.", action: "Discard quote") {
+                DraftStore.shared.forget(.share(quote.id))
+                lookInShareSheet()
+            }
+        }
         .sheet(item: $sharing) { ShareScreen(quote: $0) }
         .onChange(of: scenePhase, initial: true) { _, phase in
-            if phase == .active { try? Library(context).emptyTrash(onlyExpired: true) }
+            if phase == .active {
+                try? Library(context).emptyTrash(onlyExpired: true)
+                lookInShareSheet()
+            }
             // Also on the way out, so tomorrow's notification has the latest wording.
             refreshDaily()
             if phase == .active { Task { await updateCatalog() } }
@@ -112,6 +132,10 @@ struct RootView: View {
         case .topics: TopicScreen(catalog: daily.catalog, changed: refreshDaily)
         case .widgets: WidgetScreen()
         }
+    }
+
+    private func lookInShareSheet() {
+        unfinished = Library(context).leftInShareSheet()
     }
 
     private func refreshDaily() {

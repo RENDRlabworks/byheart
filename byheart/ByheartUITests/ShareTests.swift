@@ -18,11 +18,7 @@ final class ShareTests: XCTestCase {
     func testSharePageWithSelection() {
         select(paragraph: "This domain is for use")
         record("page-1-selected")
-        safari.buttons["MoreMenuButton"].firstMatch.tap()
-        let share = item("Share")
-        if !share.waitForExistence(timeout: 3) { safari.buttons["MoreMenuButton"].firstMatch.tap() }
-        record("page-2-menu")
-        share.tap()
+        sharePage("page")
         saveFromShareSheet("page", source: "Example Domain", note: "For the toast at the wedding. Say it slowly, look at both of them, and wait until every glass is full before the last word.")
     }
 
@@ -38,6 +34,79 @@ final class ShareTests: XCTestCase {
         record("text-2-callout")
         share.tap()
         saveFromShareSheet("text", source: nil)
+    }
+
+    /// iOS can close the form in the middle of a quote, and so can whoever closes Safari.
+    func testAnUnfinishedQuoteWaitsInTheApp() {
+        select(paragraph: "L\u{2019}usage de ce domaine")
+        sharePage("unfinished")
+        let words = openForm("unfinished")
+        write("Half a thou")
+        safari.navigationBars["Add quote"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 0.05, thenDragTo: safari.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)))
+        sleep(2)
+        record("unfinished-6-swiped")
+        XCTAssertTrue(box("note").exists, "A swipe closed the form")
+        safari.terminate()
+
+        app.activate()
+        finishInTheApp("unfinished", words: words)
+    }
+
+    /// The form in Safari can stay open while its quote is finished in the app.
+    func testSavingInBothPlacesMakesOneQuote() {
+        select(paragraph: "\u{0414}\u{0430}\u{043D}\u{043D}\u{044B}\u{0439} \u{0434}\u{043E}\u{043C}\u{0435}\u{043D}")
+        sharePage("both")
+        let words = openForm("both")
+        write("Half a thou")
+        app.activate()
+        finishInTheApp("both", words: words)
+
+        safari.activate()
+        let save = safari.buttons["save"].firstMatch
+        XCTAssertTrue(save.waitForExistence(timeout: 10), "Safari closed the form")
+        save.tap()
+        XCTAssertTrue(safari.staticTexts["You already saved this quote"].waitForExistence(timeout: 10))
+        record("both-8-again")
+        safari.buttons["Cancel"].firstMatch.tap()
+        XCTAssertTrue(safari.staticTexts["Discard this quote?"].waitForExistence(timeout: 5))
+        sleep(1)
+        record("both-9-discard")
+        safari.buttons["confirm"].firstMatch.tap()
+        XCTAssertTrue(box("note").waitForNonExistence(timeout: 20), "The form did not close")
+        app.activate()
+        XCTAssertTrue(rows(with: words).firstMatch.waitForExistence(timeout: 10))
+        XCTAssertEqual(rows(with: words).count, 1)
+        XCTAssertFalse(notice.exists)
+    }
+
+    private var notice: XCUIElement { app.staticTexts["You have an unfinished quote from another app"] }
+
+    private func finishInTheApp(_ name: String, words: String) {
+        XCTAssertTrue(notice.waitForExistence(timeout: 10), "The app did not find the quote")
+        sleep(1)
+        record("\(name)-6-notice")
+        app.buttons["Continue"].tap()
+        let note = app.descendants(matching: .any).matching(identifier: "note-input").firstMatch
+        XCTAssertTrue(note.waitForExistence(timeout: 5))
+        XCTAssertEqual(note.value as? String, "Half a thou")
+        sleep(1)
+        record("\(name)-7-continue")
+        app.buttons["save"].tap()
+        XCTAssertTrue(rows(with: words).firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(notice.waitForNonExistence(timeout: 5))
+    }
+
+    private func rows(with words: String) -> XCUIElementQuery {
+        app.buttons.matching(NSPredicate(format: "identifier == 'quote-row' AND label CONTAINS %@", words))
+    }
+
+    private func sharePage(_ name: String) {
+        safari.buttons["MoreMenuButton"].firstMatch.tap()
+        let share = item("Share")
+        if !share.waitForExistence(timeout: 3) { safari.buttons["MoreMenuButton"].firstMatch.tap() }
+        record("\(name)-2-menu")
+        share.tap()
     }
 
     private func select(paragraph: String) {
@@ -60,7 +129,21 @@ final class ShareTests: XCTestCase {
         return safari.descendants(matching: .any).matching(query).firstMatch
     }
 
-    private func saveFromShareSheet(_ name: String, source: String?, note: String? = nil) {
+    private func box(_ name: String) -> XCUIElement {
+        safari.descendants(matching: .any).matching(identifier: "\(name)-input").firstMatch
+    }
+
+    private func write(_ note: String) {
+        let box = box("note")
+        box.tap()
+        sleep(1)
+        box.typeText(note)
+        wait(for: [expectation(for: NSPredicate(format: "value ENDSWITH %@", String(note.suffix(10))), evaluatedWith: box)], timeout: 10)
+        sleep(1)
+    }
+
+    /// Returns the words that were sent along.
+    private func openForm(_ name: String) -> String {
         sleep(3)
         record("\(name)-3-share-sheet")
         let byheart = item("Byheart")
@@ -71,33 +154,30 @@ final class ShareTests: XCTestCase {
         }
         byheart.tap()
 
-        let quote = safari.descendants(matching: .any).matching(identifier: "quote-input").firstMatch
-        XCTAssertTrue(quote.waitForExistence(timeout: 15), "The form did not open")
+        XCTAssertTrue(box("quote").waitForExistence(timeout: 15), "The form did not open")
         sleep(1)
         record("\(name)-5-form")
-        let words = quote.value as? String ?? ""
+        let words = box("quote").value as? String ?? ""
         XCTAssertFalse(words.isEmpty || words == "What did they say?", "The selected text was not filled in")
-        if let source {
-            XCTAssertEqual(safari.descendants(matching: .any).matching(identifier: "source-input").firstMatch.value as? String, source)
-        }
+        return words
+    }
+
+    private func saveFromShareSheet(_ name: String, source: String?, note: String? = nil) {
+        let words = openForm(name)
+        if let source { XCTAssertEqual(box("source").value as? String, source) }
         if let note {
-            let box = safari.descendants(matching: .any).matching(identifier: "note-input").firstMatch
-            box.tap()
-            sleep(1)
-            box.typeText(note)
-            wait(for: [expectation(for: NSPredicate(format: "value ENDSWITH 'the last word.'"), evaluatedWith: box)], timeout: 10)
-            sleep(1)
+            write(note)
             record("\(name)-5-note")
-            XCTAssertLessThan(box.frame.maxY + 4, safari.keyboardTop, "The keyboard covers the note")
+            XCTAssertLessThan(box("note").frame.maxY + 4, safari.keyboardTop, "The keyboard covers the note")
             XCTAssertTrue(safari.buttons["save"].firstMatch.isHittable, "The keyboard covers Save")
         }
         safari.buttons["save"].firstMatch.tap()
         // iOS once took nine seconds to close the form after it had saved.
-        XCTAssertTrue(quote.waitForNonExistence(timeout: 20), "One tap did not save")
+        XCTAssertTrue(box("quote").waitForNonExistence(timeout: 20), "One tap did not save")
 
         app.activate()
-        let row = app.buttons.matching(NSPredicate(format: "identifier == 'quote-row' AND label CONTAINS %@", words)).firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 10), "The app did not pick up the shared quote")
+        XCTAssertTrue(rows(with: words).firstMatch.waitForExistence(timeout: 10), "The app did not pick up the shared quote")
+        XCTAssertFalse(notice.exists, "Nothing is left to finish")
         record("\(name)-6-saved")
         if note != nil {
             let search = app.descendants(matching: .any).matching(identifier: "search-input").firstMatch
