@@ -174,6 +174,14 @@ final class RefusedSaveTests: XCTestCase {
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil), [])
     }
 
+    func testWhyALibraryDidNotOpen() {
+        let schema = Schema([Quote.self, Tag.self])
+        let nowhere = ModelConfiguration(schema: schema, url: URL(filePath: "/nowhere/Byheart.store"), cloudKitDatabase: .none)
+        XCTAssertThrowsError(try ByheartStore.open(schema, nowhere)) { XCTAssertFalse(SaveFailure.isOutOfSpace($0), "\($0)") }
+        Library.checkRoom = { throw CocoaError(.fileWriteOutOfSpace) }
+        XCTAssertThrowsError(try ByheartStore.open(schema, nowhere)) { XCTAssertTrue(SaveFailure.isOutOfSpace($0), "\($0)") }
+    }
+
     func testOnlyAReasonThatHelpsIsGiven() {
         func text(_ domain: String, _ code: Int, _ info: [String: Any] = [:]) -> String {
             SaveFailure.text("Not saved.", NSError(domain: domain, code: code, userInfo: info))

@@ -8,7 +8,7 @@ import SwiftUI
 /// add `-demo-backup-due` to see the reminder, `-demo-new` for a quote of the day that is not in the library,
 /// `-demo-long` for a ninth quote that is too long for a square picture, and `-demo-refusing` to have
 /// every other save turned down, so each change fails once and works when it is tried again. That also
-/// turns down every notification.
+/// turns down every notification. `-demo-full` acts as if the iPhone had no room left to open the library.
 enum DemoLibrary {
     static var isRequested: Bool { !Set(["-demo", "-demo-empty"]).isDisjoint(with: arguments) }
     private static var arguments: [String] { ProcessInfo.processInfo.arguments }
@@ -17,6 +17,7 @@ enum DemoLibrary {
     static func open() throws -> ModelContainer {
         let container = try arguments.contains("-demo-refusing") ? onDisk() : ByheartStore.open(.inMemory)
         resetSettings()
+        if arguments.contains("-demo-full") { throw CocoaError(.fileWriteOutOfSpace) }
         guard arguments.contains("-demo") else { return container }
         let library = Library(container.mainContext)
         let quotes = (arguments.contains("-demo-long") ? [long] : []) + Self.quotes
@@ -78,7 +79,7 @@ enum DemoLibrary {
         QuoteDraft(text: "Il faut cultiver notre jardin.", author: "Voltaire", source: "Candide, ou l\u{2019}Optimisme", tags: ["work", "fran\u{00E7}ais"]),
         QuoteDraft(text: "Have nothing in your houses that you do not know to be useful, or believe to be beautiful.", author: "William Morris", source: "The Beauty of Life", tags: ["design", "simplicity"]),
         QuoteDraft(text: "There is no frigate like a book\nTo take us lands away", author: "Emily Dickinson", tags: ["reading"]),
-        QuoteDraft(text: "One cannot think well, love well, sleep well, if one has not dined well.", author: "Virginia Woolf", source: "A Room of One\u{2019}s Own", tags: ["life"]),
+        QuoteDraft(text: "One cannot think well, love well, sleep well, if one has not dined well.", author: "Virginia Woolf", source: "A Room of One\u{2019}s Own", note: "Read out at dinner last spring, and everyone laughed. Good for my toast at Claire\u{2019}s wedding in June.", tags: ["life"]),
         QuoteDraft(text: "Begin at once to live, and count each separate day as a separate life.", author: "Seneca", source: "Letters to Lucilius", tags: ["time", "stoicism", "life"]),
     ]
 }

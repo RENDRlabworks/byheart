@@ -1,4 +1,5 @@
 import BackgroundTasks
+import ByheartCore
 import ByheartKit
 import SwiftData
 import SwiftUI
@@ -78,8 +79,12 @@ private struct StoreProblemView: View {
     var body: some View {
         Notice(.danger, symbol: "exclamationmark.octagon") {
             Text("Byheart could not open your library").font(.geist(14, .semibold))
-            Text("Nothing was deleted. Restart the app, and if this keeps happening, restart your iPhone.")
-            Text(error.localizedDescription).foregroundStyle(palette.textMuted)
+            if SaveFailure.isOutOfSpace(error) {
+                Text("Your iPhone is out of storage. Nothing was deleted. Free up some space, then restart the app.")
+            } else {
+                Text("Nothing was deleted. Restart the app, and if this keeps happening, restart your iPhone.")
+                Text(error.localizedDescription).foregroundStyle(palette.textMuted)
+            }
         }
         .padding(16)
         .primerScreen()

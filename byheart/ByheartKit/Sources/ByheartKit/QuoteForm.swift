@@ -8,7 +8,7 @@ public struct QuoteForm: View {
     public enum Mode {
         case add
         case edit(Quote)
-        /// Leaves out page and note to stay quick.
+        /// Leaves out the page to stay quick.
         case share
     }
 
@@ -45,6 +45,7 @@ public struct QuoteForm: View {
                     fields.padding(16).id("form")
                 }
                 .scrollDismissesKeyboard(.interactively)
+                .keepsTypingInView()
                 .onChange(of: duplicate) { _, found in
                     guard found != nil else { return }
                     closeKeyboard()
@@ -126,13 +127,19 @@ public struct QuoteForm: View {
             }
             if !isShare {
                 labeled("Page") { input("Page", $draft.page, .page, prompt: "Optional") }
-                labeled("Note") { input("Note", $draft.note, .note, prompt: "Why it matters to you", lines: 2...8) }
+                note
             }
             labeled("Tags") {
                 TagField(tags: $draft.tags, typed: $typedTag, choices: choices, focus: $isTagging)
             }
             .id("tags")
+            // Out of the way, for everyone who only wants to save.
+            if isShare { note }
         }
+    }
+
+    private var note: some View {
+        labeled("Note") { input("Note", $draft.note, .note, prompt: "Why it matters to you", lines: 2...8) }
     }
 
     private func labeled(_ label: String, @ViewBuilder content: () -> some View) -> some View {

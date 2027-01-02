@@ -2,15 +2,47 @@ import Foundation
 
 /// The searchable words of one quote, folded once so each keystroke only compares bytes.
 public struct SearchText: Equatable, Sendable {
-    let bytes: [UInt8]
+    /// What a list shows of the quote: its text, credit and tags.
+    private let shown: [UInt8]
+    private let note: [UInt8]
+    private let page: [UInt8]
 
-    public init(text: String, author: String, source: String, tags: [String]) {
+    public init(text: String, author: String, source: String, page: String, note: String, tags: [String]) {
         let fields = [text, author, source] + tags
-        bytes = Array(TextFold.fold(fields.joined(separator: "\n")).utf8)
+        shown = Array(TextFold.fold(fields.joined(separator: "\n")).utf8)
+        self.note = Array(TextFold.fold(note).utf8)
+        self.page = Self.numbersApart(TextFold.fold(page))
     }
 
-    func contains(_ needle: [UInt8]) -> Bool {
-        bytes.withUnsafeBytes { hay in
+    func contains(_ term: SearchQuery.Term) -> Bool {
+        term.words.allSatisfy { Self.find($0, in: shown) || Self.find($0, in: note) } || isOnPage(term)
+    }
+
+    func shows(_ term: SearchQuery.Term) -> Bool {
+        term.words.allSatisfy { Self.find($0, in: shown) }
+    }
+
+    func isOnPage(_ term: SearchQuery.Term) -> Bool {
+        Self.find(term.page, in: page)
+    }
+
+    /// Puts every number on a line of its own. With both sides written like that, "4" does not find page 42.
+    static func numbersApart(_ page: some StringProtocol) -> [UInt8] {
+        let newline = UInt8(ascii: "\n"), digits = UInt8(ascii: "0")...UInt8(ascii: "9")
+        var bytes: [UInt8] = []
+        var wasDigit = false
+        for byte in page.utf8 {
+            if digits.contains(byte) != wasDigit {
+                bytes.append(newline)
+                wasDigit.toggle()
+            }
+            bytes.append(byte)
+        }
+        return wasDigit ? bytes + [newline] : bytes
+    }
+
+    private static func find(_ needle: [UInt8], in hay: [UInt8]) -> Bool {
+        hay.withUnsafeBytes { hay in
             needle.withUnsafeBytes { pin in
                 guard let hayStart = hay.baseAddress, let pinStart = pin.baseAddress else { return pin.isEmpty }
                 return memmem(hayStart, hay.count, pinStart, pin.count) != nil
@@ -19,29 +51,68 @@ public struct SearchText: Equatable, Sendable {
     }
 }
 
-/// What was typed in the search box. A quote matches when every word is found somewhere in it.
+/// What was typed in the search box. A quote matches when every word is found somewhere in it, or is its page.
 public struct SearchQuery: Equatable, Sendable {
     public struct Segment: Equatable, Sendable {
         public let text: String
         public let isMatch: Bool
     }
 
-    let terms: [String]
-    private let needles: [[UInt8]]
+    /// One thing to look for. In "page 42" and "p. 42" that is the number, and the word before it only says where.
+    struct Term: Equatable, Sendable {
+        let words: [[UInt8]]
+        let page: [UInt8]
+        /// What to highlight.
+        let marks: Set<String>
+
+        init(_ word: Substring, after label: Substring? = nil, page: Substring? = nil) {
+            let page = page ?? word
+            words = [label, word].compactMap { $0.map { Array($0.utf8) } }
+            self.page = SearchText.numbersApart(page)
+            marks = [String(word), String(page)]
+        }
+    }
+
+    private static let pageLabels: Set<Substring> = ["p", "p.", "pp", "pp.", "pg", "pg.", "page", "pages"]
+
+    private let terms: [Term]
 
     public init(_ typed: String) {
-        var seen = Set<String>()
-        terms = TextFold.fold(typed)
-            .split(whereSeparator: \.isWhitespace)
-            .map(String.init)
-            .filter { seen.insert($0).inserted }
-        needles = terms.map { Array($0.utf8) }
+        var words = TextFold.fold(typed).split(whereSeparator: \.isWhitespace)[...]
+        var terms: [Term] = []
+        while let word = words.popFirst() {
+            let number = word.drop { !$0.isNumber }
+            if Self.pageLabels.contains(word), let next = words.first, Self.isPageNumber(next) {
+                // "page 42"
+                words.removeFirst()
+                terms.append(Term(next, after: word))
+            } else if !number.isEmpty, Self.pageLabels.contains(word[..<number.startIndex]) {
+                // "p.42"
+                terms.append(Term(word, page: number))
+            } else {
+                terms.append(Term(word))
+            }
+        }
+        self.terms = terms
+    }
+
+    private init(terms: [Term]) { self.terms = terms }
+
+    /// Digits, or the Roman numerals many books use before the first chapter.
+    private static func isPageNumber(_ word: Substring) -> Bool {
+        word.first?.isNumber == true || word.allSatisfy("ivxlc".contains)
     }
 
     public var isEmpty: Bool { terms.isEmpty }
 
     public func matches(_ text: SearchText) -> Bool {
-        needles.allSatisfy(text.contains)
+        terms.allSatisfy(text.contains)
+    }
+
+    /// The typed words that a list does not show for a quote they match, because they are its page or only in its note.
+    public func hidden(in text: SearchText) -> (page: SearchQuery, note: SearchQuery) {
+        let hidden = terms.filter { !text.shows($0) }
+        return (SearchQuery(terms: hidden.filter(text.isOnPage)), SearchQuery(terms: hidden.filter { !text.isOnPage($0) }))
     }
 
     /// Where the typed words appear in `text`, in order and never overlapping.
@@ -49,10 +120,10 @@ public struct SearchQuery: Equatable, Sendable {
         guard !isEmpty, !text.isEmpty else { return [] }
         let plain = TextFold.straighten(text)
         var found: [Range<Int>] = []
-        for term in terms {
+        for mark in Set(terms.flatMap(\.marks)) {
             var start = plain.startIndex
             while start < plain.endIndex,
-                  let hit = plain.range(of: term, options: TextFold.options, range: start..<plain.endIndex),
+                  let hit = plain.range(of: mark, options: TextFold.options, range: start..<plain.endIndex),
                   !hit.isEmpty {
                 found.append(hit.lowerBound.utf16Offset(in: plain)..<hit.upperBound.utf16Offset(in: plain))
                 start = hit.upperBound

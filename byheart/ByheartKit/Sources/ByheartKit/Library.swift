@@ -271,7 +271,7 @@ public struct Library {
     static var checkRoom: @MainActor () throws -> Void = { try askForRoom() }
     public static var save: (ModelContext) throws -> Void = { try $0.save() }
     #else
-    private static func checkRoom() throws { try askForRoom() }
+    static func checkRoom() throws { try askForRoom() }
     private static func save(_ context: ModelContext) throws { try context.save() }
     #endif
 }

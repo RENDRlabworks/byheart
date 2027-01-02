@@ -12,10 +12,12 @@ Open Settings, then Theme. Choose Cinder, Saltwater, Firefly, Fresco, Nocturne, 
 
 The gear in the library toolbar opens Settings: theme, quote of the day, export and import, Recently Deleted, help and the version.
 
+- **Search** looks in the words, author, source, page, note and tags of every quote. When it finds a quote by its page or its note, the list shows that part.
 - **Quote of the day** shows at the top of the library and, if you turn it on, as a daily notification. It comes from Byheart's own collection, from your library, or from both in turn. Every quote gets a turn before any repeats. The next 30 are always waiting, so opening the app once a month keeps the notifications coming.
 - **Widgets** show the quote of the day on the Home Screen in three sizes, and on the Lock Screen above or below the clock, in the colours of your theme. Tap one to open its quote. Settings, then Widgets shows how to add them.
 - **New quotes** have two buttons on the card: one shows another, the other adds the quote to your library with its topics as tags. In your library, the card has a star for your favorites instead. Pick the topics you like in Settings.
 - **Voice:** tap the button in the quote box and say the quote. The dots follow your voice. Speech becomes text on the iPhone when iOS supports that for your language, and otherwise on Apple's servers. No recording is kept. The share sheet has no voice button, because iOS gives extensions no microphone.
+- **Notes** say why a quote matters to you. You can write one when you save from another app, too. They stay in your library: only an export has them, never a picture or text you share, the daily notification or the widget.
 - **Recently Deleted** keeps a deleted quote for 30 days. Exports leave these out, and importing a file puts back any that are in it.
 - **Backup reminder:** builds without iCloud suggest an export once there are five quotes, and again after 30 days if anything new was added.
 - **Share** turns a quote into a picture in the colours of your theme and with its ribbon, square for messages and posts or tall for stories, or sends it as text. The size of the words follows the length of the quote, and its last line is in italics.
@@ -43,7 +45,7 @@ Six things worth knowing before changing anything:
 - **Tags can arrive twice.** CloudKit allows no unique constraints, so two offline phones can both create the same tag. `Library.mergeRepeatedTags` folds them together.
 - **The widget never opens the library.** iOS stops an extension that still holds a shared database when it goes to sleep. The app leaves the coming 30 quotes in the shared settings instead (`DailyPages`) and asks iOS to draw the widget again when they or the theme change.
 - **Every kind of notification keeps to its own.** iOS has one queue for the whole app, with room for 64. `NotificationSchedule` replaces the notifications of one kind, known by how their identifiers start, and never touches the rest.
-- **No change fails quietly.** `Library` makes sure there is room before it changes anything, because iOS cannot open the store again after a save that fails on a full disk. When a save is turned down for another reason, it puts everything back. Screens make their changes through `Problem.attempt`, which says what did not work and offers the same change again. Launch with `-demo -demo-refusing` to see it.
+- **No change fails quietly.** `Library` makes sure there is room before it changes anything, because iOS cannot open the store again after a save that fails on a full disk. When a save is turned down for another reason, it puts everything back. Screens make their changes through `Problem.attempt`, which says what did not work and offers the same change again. Launch with `-demo -demo-refusing` to see it. When the library itself does not open, `ByheartStore` looks for the same room, because SwiftData gives no reason. Launch with `-demo -demo-full` to see that.
 - **Tag membership is read from `Quote.tags`,** never from `Tag.quotes`, which can lag after the extension saves.
 
 ## The collection of new quotes
