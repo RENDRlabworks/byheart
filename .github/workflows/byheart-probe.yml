@@ -60,7 +60,8 @@ jobs:
           failed=0
           xcrun simctl bootstatus "$SIMULATOR"
           for name in 1 2 3; do
-            rm -fv ~/Library/Developer/CoreSimulator/Devices/"$SIMULATOR"/data/Containers/Shared/AppGroup/*/"File Provider Storage"/Byheart*.json
+            # The third time the file is still there, so iOS asks whether to replace it.
+            [ "$name" = 3 ] || rm -fv ~/Library/Developer/CoreSimulator/Devices/"$SIMULATOR"/data/Containers/Shared/AppGroup/*/"File Provider Storage"/Byheart*.json
             restart
             xcrun simctl spawn "$SIMULATOR" log stream --level debug --style compact --predicate "$WATCH" > "$RUNNER_TEMP/out/$name-system.log" 2>&1 &
             watcher=$!
