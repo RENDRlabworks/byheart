@@ -51,6 +51,8 @@ struct TransferScreen: View {
             section("Read elsewhere", "Markdown opens in many other apps. It cannot be imported again.") {
                 Toggle(isOn: $withNotes) { Text("Include private notes").font(.geist(15)) }
                     .frame(minHeight: 44)
+                    // The switch is drawn a little wider than its frame, past the edge of the buttons.
+                    .padding(.trailing, 2)
                     .accessibilityIdentifier("include-notes")
                 Button("Export Markdown", action: exportMarkdown).buttonStyle(PrimerButtonStyle(fillsWidth: true)).disabled(quotes.isEmpty)
             }
