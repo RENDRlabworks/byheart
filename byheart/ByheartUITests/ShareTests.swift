@@ -5,6 +5,8 @@ import XCTest
 final class ShareTests: XCTestCase {
     private let app = XCUIApplication()
     private let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+    /// For an app that was asked to come back. A busy Mac once took half a minute to show it.
+    private let returnTime: TimeInterval = 60
 
     override func setUp() async throws {
         continueAfterFailure = false
@@ -73,7 +75,7 @@ final class ShareTests: XCTestCase {
 
         safari.activate()
         let save = safari.buttons["save"].firstMatch
-        XCTAssertTrue(save.waitForExistence(timeout: 10), "Safari closed the form")
+        XCTAssertTrue(save.waitForExistence(timeout: returnTime), "Safari closed the form")
         save.tap()
         XCTAssertTrue(safari.staticTexts["You already saved this quote"].waitForExistence(timeout: 10))
         record("both-8-again")
@@ -84,7 +86,7 @@ final class ShareTests: XCTestCase {
         safari.buttons["confirm"].firstMatch.tap()
         XCTAssertTrue(box("note").waitForNonExistence(timeout: 20), "The form did not close")
         app.activate()
-        XCTAssertTrue(rows(with: words).firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(rows(with: words).firstMatch.waitForExistence(timeout: returnTime))
         XCTAssertEqual(rows(with: words).count, 1)
         XCTAssertFalse(notice.exists)
     }
@@ -92,7 +94,7 @@ final class ShareTests: XCTestCase {
     private var notice: XCUIElement { app.staticTexts["You have an unfinished quote from another app"] }
 
     private func finishInTheApp(_ name: String, words: String) {
-        XCTAssertTrue(notice.waitForExistence(timeout: 10), "The app did not find the quote")
+        XCTAssertTrue(notice.waitForExistence(timeout: returnTime), "The app did not find the quote")
         sleep(1)
         record("\(name)-6-notice")
         app.buttons["Continue"].tap()
@@ -185,7 +187,7 @@ final class ShareTests: XCTestCase {
         XCTAssertTrue(box("quote").waitForNonExistence(timeout: 20), "One tap did not save")
 
         app.activate()
-        XCTAssertTrue(rows(with: words).firstMatch.waitForExistence(timeout: 10), "The app did not pick up the shared quote")
+        XCTAssertTrue(rows(with: words).firstMatch.waitForExistence(timeout: returnTime), "The app did not pick up the shared quote")
         XCTAssertFalse(notice.exists, "Nothing is left to finish")
         record("\(name)-6-saved")
         if note != nil {
