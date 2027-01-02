@@ -10,6 +10,12 @@ final class ShareTests: XCTestCase {
         continueAfterFailure = false
         app.launch()
         XCTAssertTrue(app.buttons["Add quote"].firstMatch.waitForExistence(timeout: 20), "The synced store did not open")
+        // A test that failed can leave its quote here, and the next one should not fail for it.
+        for _ in 0..<5 where notice.exists {
+            app.buttons["Discard"].tap()
+            app.buttons["confirm"].tap()
+            XCTAssertTrue(app.buttons["confirm"].waitForNonExistence(timeout: 5))
+        }
         safari.launch()
         safari.open(URL(string: "https://example.com")!)
     }
@@ -47,6 +53,9 @@ final class ShareTests: XCTestCase {
         sleep(2)
         record("unfinished-6-swiped")
         XCTAssertTrue(box("note").exists, "A swipe closed the form")
+        // Nobody can close Safari without leaving it first.
+        XCUIDevice.shared.press(.home)
+        sleep(2)
         safari.terminate()
 
         app.activate()
