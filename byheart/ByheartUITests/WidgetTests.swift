@@ -76,7 +76,7 @@ final class WidgetTests: XCTestCase {
     }
 
     /// The background and the words both have to be in the theme's colours: light words on dark, or the other way around.
-    /// iOS can take a few seconds to draw a widget again.
+    /// iOS can take a few seconds to draw a widget again. Until then it shows the old one, or nothing that a test can find.
     private func waitForColors(of widget: XCUIElement, areDark: Bool) {
         var background = 0, words = 0
         for _ in 0..<15 {
@@ -97,6 +97,7 @@ final class WidgetTests: XCTestCase {
 
     /// How light each point of it is, from the darkest to the lightest.
     private func shades(of element: XCUIElement) -> [Int] {
+        guard element.exists else { return [] }
         let shot = XCUIScreen.main.screenshot().image, frame = element.frame
         let crop = CGRect(x: frame.minX * shot.scale, y: frame.minY * shot.scale, width: frame.width * shot.scale, height: frame.height * shot.scale)
         let width = Int(frame.width), height = Int(frame.height)
