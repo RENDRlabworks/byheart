@@ -94,6 +94,8 @@ final class ByheartUITests: XCTestCase {
         app.buttons["Back"].firstMatch.tap()
         XCTAssertTrue(app.buttons["settings-Theme"].waitForExistence(timeout: 5))
         snap("settings-cinder")
+        turnOnNotification()
+        changeTime("settings-time-cinder")
         app.buttons["Back"].firstMatch.tap()
         waitForCount("3 of 8 quotes")
         snap("library-cinder")
@@ -411,6 +413,8 @@ final class ByheartUITests: XCTestCase {
         sleep(2)
         XCTAssertFalse(app.buttons["Try again"].exists, "iOS turned some of them down")
         snap("settings-daily")
+        XCTAssertTrue(app.buttons["daily-time"].label.contains("8:00"), app.buttons["daily-time"].label)
+        changeTime("settings-time")
         flip("daily-shown")
         app.buttons["Back"].firstMatch.tap()
         waitForCount("8 quotes")
@@ -427,6 +431,20 @@ final class ByheartUITests: XCTestCase {
             allow.tap()
         }
         XCTAssertTrue(field("daily-time").waitForExistence(timeout: 10), "The notification did not stay on")
+    }
+
+    /// From Settings, with the notification on.
+    private func changeTime(_ snapshot: String) {
+        let time = app.buttons["daily-time"], hour = app.pickerWheels.firstMatch, before = time.label
+        time.tap()
+        XCTAssertTrue(hour.waitForExistence(timeout: 5), "A tap does not open the wheels")
+        sleep(1)
+        snap(snapshot)
+        hour.swipeUp()
+        // Anywhere else closes them.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
+        XCTAssertTrue(hour.waitForNonExistence(timeout: 5), "The wheels did not close")
+        XCTAssertNotEqual(time.label, before)
     }
 
     func testSayingThatNotificationsAreMissing() {

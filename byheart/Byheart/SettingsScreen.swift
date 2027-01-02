@@ -19,6 +19,7 @@ struct SettingsScreen: View {
     @AppStorage(DailyQuote.minutesKey, store: ByheartTheme.defaults) private var minutes = DailyQuote.defaultMinutes
     @AppStorage(BackupReminder.lastExportKey, store: ByheartTheme.defaults) private var lastExport = 0.0
     @State private var isRefused = false
+    @State private var isSettingTime = false
 
     var body: some View {
         ScrollView {
@@ -76,16 +77,10 @@ struct SettingsScreen: View {
     }
 
     private func link(_ title: String, _ value: String, to route: Route) -> some View {
-        NavigationLink(value: route) {
-            HStack(spacing: 8) {
-                line(title, value)
-                Image(systemName: "chevron.right").font(.system(size: 12, weight: .medium)).foregroundStyle(palette.textMuted)
-            }
-            .settingsRow()
-        }
-        .buttonStyle(.row)
-        .overlay(alignment: .top) { Hairline() }
-        .accessibilityIdentifier("settings-\(title)")
+        NavigationLink(value: route) { line(title, value, symbol: "chevron.right") }
+            .buttonStyle(.row)
+            .overlay(alignment: .top) { Hairline() }
+            .accessibilityIdentifier("settings-\(title)")
     }
 
     private func fact(_ title: String, _ value: String) -> some View {
@@ -104,6 +99,15 @@ struct SettingsScreen: View {
         .font(.geist(15))
     }
 
+    /// A line to tap, with a symbol that says what happens.
+    private func line(_ title: String, _ value: String, symbol: String) -> some View {
+        HStack(spacing: 8) {
+            line(title, value)
+            Image(systemName: symbol).font(.system(size: 12, weight: .medium)).foregroundStyle(palette.textMuted)
+        }
+        .settingsRow()
+    }
+
     private func toggle(_ title: String, isOn: Binding<Bool>) -> some View {
         Toggle(isOn: isOn) { Text(title).font(.geist(15)) }
             .settingsRow()
@@ -116,24 +120,29 @@ struct SettingsScreen: View {
                 ForEach(DailySource.allCases, id: \.self) { Text($0.title).tag($0) }
             }
         } label: {
-            HStack(spacing: 8) {
-                line("Quotes from", source.title)
-                Image(systemName: "chevron.up.chevron.down").font(.system(size: 12, weight: .medium)).foregroundStyle(palette.textMuted)
-            }
-            .foregroundStyle(palette.text)
-            .settingsRow()
-            .contentShape(Rectangle())
+            line("Quotes from", source.title, symbol: "chevron.up.chevron.down")
+                .foregroundStyle(palette.text)
+                .contentShape(Rectangle())
         }
         .overlay(alignment: .top) { Hairline() }
         .accessibilityLabel("Quotes from, \(source.title)")
         .accessibilityIdentifier("daily-source")
     }
 
+    /// The row that iOS has for this shows the time in its own font and a gray box, so only the wheels come from iOS.
     private var timePicker: some View {
-        DatePicker(selection: time, displayedComponents: .hourAndMinute) { Text("Time").font(.geist(15)) }
-            .settingsRow()
+        Button { isSettingTime = true } label: { line("Time", timeLabel, symbol: "chevron.up.chevron.down") }
+            .buttonStyle(.row)
             .overlay(alignment: .top) { Hairline() }
+            .accessibilityLabel("Time, \(timeLabel)")
             .accessibilityIdentifier("daily-time")
+            .popover(isPresented: $isSettingTime) {
+                DatePicker("Time", selection: time, displayedComponents: .hourAndMinute)
+                    .datePickerStyle(.wheel)
+                    .labelsHidden()
+                    .padding(.horizontal, 8)
+                    .presentationCompactAdaptation(.popover)
+            }
     }
 
     private var refusal: some View {
@@ -171,6 +180,11 @@ struct SettingsScreen: View {
             let parts = calendar.dateComponents([.hour, .minute], from: date)
             minutes = (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
         }
+    }
+
+    /// iOS puts a narrow space before AM that Geist does not have.
+    private var timeLabel: String {
+        time.wrappedValue.formatted(date: .omitted, time: .shortened).replacingOccurrences(of: "\u{202F}", with: "\u{A0}")
     }
 
     private var topicsLabel: String { topics.ids.isEmpty ? "All" : "\(topics.ids.count) of \(daily.catalog.topics.count)" }
