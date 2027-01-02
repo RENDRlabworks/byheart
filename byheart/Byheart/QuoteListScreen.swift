@@ -412,7 +412,7 @@ struct BackupNotice: View {
             } else {
                 Text("They are only on this iPhone, and you have not exported them yet.")
             }
-            HStack(spacing: 8) {
+            FlowLayout(spacing: 8) {
                 Button("Export", action: export).buttonStyle(PrimerButtonStyle())
                 Button("Not now", action: later).buttonStyle(PrimerButtonStyle())
             }
@@ -432,7 +432,7 @@ struct UnfinishedNotice: View {
         Notice(.plain, symbol: "clock.arrow.circlepath") {
             Text("You have an unfinished quote from another app").font(.geist(14, .semibold))
             if !words.isEmpty { Text(words).lineLimit(2).foregroundStyle(palette.textMuted) }
-            HStack(spacing: 8) {
+            FlowLayout(spacing: 8) {
                 Button("Continue", action: resume).buttonStyle(PrimerButtonStyle())
                 Button("Discard", action: discard).buttonStyle(PrimerButtonStyle())
             }

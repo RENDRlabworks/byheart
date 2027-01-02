@@ -1188,6 +1188,7 @@ final class ByheartUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Continue"].waitForExistence(timeout: 10))
         snap("large-5-unfinished-list")
         XCTAssertTrue(app.buttons["Discard"].isHittable)
+        XCTAssertEqual(app.buttons["Continue"].frame.height, app.buttons["Discard"].frame.height, accuracy: 1, "A button breaks its word in two")
         openForm(with: app.buttons["Add quote"].firstMatch)
         sleep(1)
         snap("large-5-unfinished-form")
