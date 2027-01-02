@@ -45,6 +45,7 @@ public struct QuoteForm: View {
                     fields.padding(16).id("form")
                 }
                 .scrollDismissesKeyboard(.interactively)
+                .keepsTypingInView()
                 .onChange(of: duplicate) { _, found in
                     guard found != nil else { return }
                     closeKeyboard()

@@ -23,7 +23,7 @@ final class ShareTests: XCTestCase {
         if !share.waitForExistence(timeout: 3) { safari.buttons["MoreMenuButton"].firstMatch.tap() }
         record("page-2-menu")
         share.tap()
-        saveFromShareSheet("page", source: "Example Domain", note: "For the toast at the wedding. Say it slowly, and look at both of them before the last word.")
+        saveFromShareSheet("page", source: "Example Domain", note: "For the toast at the wedding. Say it slowly, look at both of them, and wait until every glass is full before the last word.")
     }
 
     /// Share in the menu over selected text sends only the words.
@@ -78,7 +78,6 @@ final class ShareTests: XCTestCase {
         if let source {
             XCTAssertEqual(safari.descendants(matching: .any).matching(identifier: "source-input").firstMatch.value as? String, source)
         }
-        var endOfNote: CGFloat?
         if let note {
             let box = safari.descendants(matching: .any).matching(identifier: "note-input").firstMatch
             box.tap()
@@ -87,7 +86,7 @@ final class ShareTests: XCTestCase {
             wait(for: [expectation(for: NSPredicate(format: "value ENDSWITH 'the last word.'"), evaluatedWith: box)], timeout: 10)
             sleep(1)
             record("\(name)-5-note")
-            endOfNote = box.frame.maxY
+            XCTAssertLessThan(box.frame.maxY + 4, safari.keyboardTop, "The keyboard covers the note")
             XCTAssertTrue(safari.buttons["save"].firstMatch.isHittable, "The keyboard covers Save")
         }
         safari.buttons["save"].firstMatch.tap()
@@ -98,15 +97,13 @@ final class ShareTests: XCTestCase {
         let row = app.buttons.matching(NSPredicate(format: "identifier == 'quote-row' AND label CONTAINS %@", words)).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 10), "The app did not pick up the shared quote")
         record("\(name)-6-saved")
-        if let endOfNote {
+        if note != nil {
             let search = app.descendants(matching: .any).matching(identifier: "search-input").firstMatch
             search.tap()
             search.typeText("wedding")
             let reason = NSPredicate(format: "label CONTAINS %@ AND label CONTAINS 'Note: '", words)
             XCTAssertTrue(app.buttons.matching(identifier: "quote-row").matching(reason).firstMatch.waitForExistence(timeout: 10), "The note was not saved")
             record("\(name)-7-found")
-            // The keyboard over Safari belongs to another process, but this one is just as high.
-            XCTAssertLessThanOrEqual(endOfNote, app.keyboards.firstMatch.frame.minY, "The keyboard covered the note")
         }
     }
 
@@ -120,5 +117,14 @@ final class ShareTests: XCTestCase {
             attachment.lifetime = .keepAlways
             add(attachment)
         }
+    }
+}
+
+extension XCUIApplication {
+    /// The top of the keyboard, with its row of suggestions. The frame of a box behind it ends right there,
+    /// so one that is all in view ends a little higher.
+    var keyboardTop: CGFloat {
+        let suggestions = otherElements["SystemInputAssistantView"].firstMatch
+        return (suggestions.exists ? suggestions : keyboards.firstMatch).frame.minY
     }
 }

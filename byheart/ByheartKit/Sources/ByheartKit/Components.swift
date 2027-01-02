@@ -174,6 +174,37 @@ public extension View {
             self
         }
     }
+
+    /// Goes on a scroll view with text boxes that grow. iOS keeps the line where typing starts above the keyboard,
+    /// but lets the lines after it disappear behind it.
+    func keepsTypingInView() -> some View { modifier(TypingInView()) }
+}
+
+/// Follows the cursor and not the end of the box, because people also type in the middle of what they wrote.
+private struct TypingInView: ViewModifier {
+    func body(content: Content) -> some View {
+        let center = NotificationCenter.default
+        content
+            // By then the keyboard is open.
+            .onReceive(center.publisher(for: UITextView.textDidBeginEditingNotification)) { follow($0, after: .milliseconds(400)) }
+            // By then the scroll view knows how far the box has grown.
+            .onReceive(center.publisher(for: UITextView.textDidChangeNotification)) { follow($0, after: .milliseconds(50)) }
+    }
+
+    private func follow(_ typing: Notification, after delay: Duration) {
+        guard let box = typing.object as? UITextView else { return }
+        Task {
+            try? await Task.sleep(for: delay)
+            var parent = box.superview
+            while let view = parent, !(view is UIScrollView) { parent = view.superview }
+            guard let form = parent as? UIScrollView, box.isFirstResponder, let cursor = box.selectedTextRange?.end else { return }
+            var line = form.convert(box.caretRect(for: cursor), from: box)
+            // Room for one more line, so the next one does not start behind the keyboard.
+            line.size.height += line.height + 24
+            line = line.intersection(CGRect(origin: .zero, size: form.contentSize))
+            if !line.isNull { form.scrollRectToVisible(line, animated: true) }
+        }
+    }
 }
 
 /// UIKit stops swiping back once its own back button is hidden. This decides instead of UIKit,

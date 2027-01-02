@@ -63,7 +63,7 @@ final class ByheartUITests: XCTestCase {
         XCTAssertTrue(suggestion.waitForExistence(timeout: 5))
         sleep(1)
         snap("form-suggestions")
-        XCTAssertLessThan(suggestion.frame.maxY, app.keyboards.firstMatch.frame.minY, "The keyboard covers the suggestions")
+        XCTAssertLessThan(suggestion.frame.maxY + 4, app.keyboardTop, "The keyboard covers the suggestions")
         suggestion.tap()
         XCTAssertTrue(app.buttons["Remove tag simplicity"].waitForExistence(timeout: 5))
         write("calm,", in: "tag-input")
@@ -754,9 +754,13 @@ final class ByheartUITests: XCTestCase {
         // Right of the words, where a person taps to carry on writing.
         let note = field("note-input")
         note.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.25)).tap()
-        type(" Updated.", into: note)
+        let more = " Updated, with enough words for a second line and even a third one below it."
+        type(more, into: note)
+        sleep(1)
+        snap("form-note")
+        XCTAssertLessThan(note.frame.maxY + 4, app.keyboardTop, "The keyboard covers the note")
         app.buttons["save"].tap()
-        XCTAssertTrue(app.staticTexts["Read this one every January. Updated."].waitForExistence(timeout: 5), "The cursor was not at the end")
+        XCTAssertTrue(app.staticTexts["Read this one every January." + more].waitForExistence(timeout: 5), "The cursor was not at the end")
         XCTAssertTrue(app.buttons["save"].waitForNonExistence(timeout: 10), "The form did not close")
         app.buttons["Copy"].tap()
         // The simulator's clipboard can take several seconds to answer the first time.
@@ -954,6 +958,14 @@ final class ByheartUITests: XCTestCase {
         XCTAssertTrue(rows.firstMatch.label.contains("for my toast"), rows.firstMatch.label)
         snap("large-1-search-note")
         app.buttons["Clear"].tap()
+        waitForCount("8 quotes")
+        app.buttons["Add quote"].firstMatch.tap()
+        // Taller than what the keyboard leaves of the screen.
+        write("A friend is a person with whom I may be sincere. Before him I may think aloud. The only way to have a friend is to be one.", in: "quote-input")
+        sleep(1)
+        snap("large-1-form")
+        XCTAssertLessThan(field("quote-input").frame.maxY + 4, app.keyboardTop, "The keyboard covers the words being typed")
+        app.buttons["Cancel"].tap()
         waitForCount("8 quotes")
         // At this size the quote of the day can push the list off the screen.
         if !rows.firstMatch.isHittable { app.swipeUp() }
