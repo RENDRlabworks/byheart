@@ -88,8 +88,11 @@ final class DailyPlanTests: XCTestCase {
     func testWhenToSuggestABackup() {
         let now = Date(timeIntervalSince1970: 1_700_000_000)
         func ago(_ days: Double) -> Date { now - days * 86_400 }
-        func due(_ quotes: Int, newest: Double = 1, export: Double? = nil, snoozed: Double? = nil) -> Bool {
-            BackupReminder.isDue(quotes: quotes, newest: ago(newest), lastExport: export.map(ago), snoozed: snoozed.map(ago), now: now)
+        func due(_ quotes: Int, newest: Double = 1, change: Double? = nil, export: Double? = nil, snoozed: Double? = nil) -> Bool {
+            BackupReminder.isDue(
+                quotes: quotes, newest: ago(newest), lastChange: change.map(ago), lastExport: export.map(ago), snoozed: snoozed.map(ago),
+                now: now
+            )
         }
         XCTAssertFalse(due(4))
         XCTAssertTrue(due(5))
@@ -98,5 +101,8 @@ final class DailyPlanTests: XCTestCase {
         XCTAssertFalse(due(5, export: 29))
         XCTAssertTrue(due(5, export: 30))
         XCTAssertFalse(due(5, newest: 31, export: 30), "Nothing was added since the export")
+        XCTAssertFalse(due(5, newest: 40, change: 31, export: 30), "Nothing was changed since the export")
+        XCTAssertTrue(due(5, newest: 40, change: 29, export: 30), "An edit since the export is not in it")
+        XCTAssertFalse(due(5, newest: 40, change: 10, export: 29), "An edit has the usual wait too")
     }
 }

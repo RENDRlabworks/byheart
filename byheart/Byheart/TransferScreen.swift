@@ -2,23 +2,20 @@ import ByheartCore
 import ByheartKit
 import SwiftData
 import SwiftUI
+import UIKit
 
 struct TransferScreen: View {
-    @Environment(\.byheartPalette) private var palette
-    private struct Files {
-        let json: URL
-        let markdown: URL
-    }
-
     private enum Outcome {
         case success(String)
         case failure(String)
     }
 
+    @Environment(\.byheartPalette) private var palette
     @Environment(\.modelContext) private var context
     @Query(Library.newestFirst) private var quotes: [Quote]
     @AppStorage(BackupReminder.lastExportKey, store: ByheartTheme.defaults) private var lastExport = 0.0
-    @State private var files: Files?
+    @AppStorage(BackupReminder.lastChangeKey, store: ByheartTheme.defaults) private var lastChange = 0.0
+    @State private var withNotes = false
     @State private var isPicking = false
     @State private var outcome: Outcome?
 
@@ -30,10 +27,16 @@ struct TransferScreen: View {
                 case .failure(let message): Notice(.danger, symbol: "exclamationmark.octagon") { Text(message) }
                 case nil: EmptyView()
                 }
-                section("Export", quotes.isEmpty ? "There are no quotes to export yet." : "JSON holds everything and can be imported again. Markdown is for reading elsewhere.") {
-                    export("Export JSON", files?.json, isBackup: true)
-                    export("Export Markdown", files?.markdown, isBackup: false)
-                    Text(status).font(.geist(13)).foregroundStyle(palette.textMuted).accessibilityIdentifier("last-export")
+                section("Back up", place) {
+                    Button("Export JSON", action: exportJSON).buttonStyle(PrimerButtonStyle(fillsWidth: true)).disabled(quotes.isEmpty)
+                    small("This file holds every quote with its tags and private notes, and can be imported again. Recently Deleted is not in it.")
+                    small(status).accessibilityIdentifier("last-export")
+                }
+                section("Read elsewhere", "Markdown opens in many other apps. It cannot be imported again.") {
+                    Toggle(isOn: $withNotes) { Text("Include private notes").font(.geist(15)) }
+                        .frame(minHeight: 44)
+                        .accessibilityIdentifier("include-notes")
+                    Button("Export Markdown", action: exportMarkdown).buttonStyle(PrimerButtonStyle(fillsWidth: true)).disabled(quotes.isEmpty)
                 }
                 section("Import", "Pick a Byheart JSON file. Quotes you already have are skipped, and nothing is changed or removed.") {
                     Button("Import JSON") { isPicking = true }
@@ -44,7 +47,6 @@ struct TransferScreen: View {
         }
         .primerScreen()
         .navigationTitle("Export and import")
-        .task(id: quotes.count) { writeFiles() }
         .fileImporter(isPresented: $isPicking, allowedContentTypes: [.json]) { result in
             outcome = read(result)
             if let outcome { announce(outcome) }
@@ -59,37 +61,51 @@ struct TransferScreen: View {
         }
     }
 
-    private func export(_ title: String, _ file: URL?, isBackup: Bool) -> some View {
-        Button(title) {
-            guard let file else { return }
-            ShareSheet.open(file) { isDone in
-                // Only a JSON file can bring the library back, so only that counts as a backup.
-                if isDone, isBackup { lastExport = Date.now.timeIntervalSince1970 }
-            }
-        }
-        .buttonStyle(PrimerButtonStyle(fillsWidth: true))
-        .disabled(file == nil)
+    private func small(_ text: String) -> some View {
+        Text(text).font(.geist(13)).lineSpacing(2).foregroundStyle(palette.textMuted)
+    }
+
+    private var place: String {
+        if quotes.isEmpty { return "There are no quotes to export yet." }
+        return LibraryStorage.syncs
+            ? "Your quotes are in your iCloud. A file is one more copy."
+            : "Your quotes are only on this iPhone. Deleting the app deletes them."
     }
 
     private var status: String {
         guard let date = Date(stamp: lastExport) else { return "No JSON export yet." }
-        return "Last JSON export: \(date.formatted(date: .long, time: .shortened))"
+        let last = "Last JSON export: \(date.formatted(date: .long, time: .shortened))."
+        let isChanged = BackupReminder.isChanged(since: date, newest: quotes.first?.dateAdded, lastChange: Date(stamp: lastChange))
+        return isChanged ? last + " It does not have your latest changes." : last
     }
 
-    private func writeFiles() {
-        guard !quotes.isEmpty else { return files = nil }
+    private func exportJSON() {
+        export(as: "json", { try $0.json() }) { written, action in
+            // What is copied is gone with the next copy, and a print cannot be imported.
+            if ![.copyToPasteboard, .print].contains(action) { lastExport = written.timeIntervalSince1970 }
+        }
+    }
+
+    private func exportMarkdown() {
+        export(as: "md", { Data($0.markdown(withNotes: withNotes).utf8) })
+    }
+
+    /// Written when it is asked for, so every change up to then is in it.
+    private func export(
+        as type: String, _ contents: (Backup) throws -> Data,
+        onDone: @escaping (_ written: Date, _ action: UIActivity.ActivityType) -> Void = { _, _ in }
+    ) {
+        outcome = nil
         do {
             let backup = try Library(context).backup()
             let folder = URL.temporaryDirectory.appending(path: "Export", directoryHint: .isDirectory)
             try? FileManager.default.removeItem(at: folder)
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            let name = "Byheart \(Date.now.formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day()))"
-            let new = Files(json: folder.appending(path: "\(name).json"), markdown: folder.appending(path: "\(name).md"))
-            try backup.json().write(to: new.json)
-            try Data(backup.markdown().utf8).write(to: new.markdown)
-            files = new
+            let day = Date.now.formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day())
+            let file = folder.appending(path: "Byheart \(day).\(type)")
+            try contents(backup).write(to: file)
+            ShareSheet.open(file) { onDone(backup.exportedAt, $0) }
         } catch {
-            files = nil
             outcome = .failure("The export could not be written. \(error.localizedDescription)")
         }
     }

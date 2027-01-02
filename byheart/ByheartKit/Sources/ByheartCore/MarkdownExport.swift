@@ -2,13 +2,14 @@ import Foundation
 
 public extension Backup {
     /// A readable copy of the library. Not meant to be imported back, JSON does that.
-    func markdown() -> String {
+    /// It may well be for someone else, so notes are only in it when asked for.
+    func markdown(withNotes: Bool = false) -> String {
         let count = quotes.count == 1 ? "1 quote" : "\(quotes.count) quotes"
-        let blocks = ["# Byheart\n\n\(count), exported \(Self.day(exportedAt))"] + quotes.map(Self.markdown)
+        let blocks = ["# Byheart\n\n\(count), exported \(Self.day(exportedAt))"] + quotes.map { Self.markdown($0, withNotes: withNotes) }
         return blocks.joined(separator: "\n\n---\n\n") + "\n"
     }
 
-    private static func markdown(_ quote: Quote) -> String {
+    private static func markdown(_ quote: Quote, withNotes: Bool) -> String {
         var parts = [
             quote.text.components(separatedBy: .newlines)
                 .map { $0.isEmpty ? ">" : "> " + escaped($0) }
@@ -20,7 +21,7 @@ public extension Backup {
             escaped(QuoteDraft.pageLabel(quote.page)),
         ].filter { !$0.isEmpty }
         if !credit.isEmpty { parts.append(credit.joined(separator: ", ")) }
-        if !quote.note.isEmpty {
+        if withNotes, !quote.note.isEmpty {
             parts.append("Note: " + quote.note.components(separatedBy: .newlines).map(escaped).joined(separator: "\n"))
         }
         if !quote.tags.isEmpty { parts.append("Tags: " + quote.tags.map(escaped).joined(separator: ", ")) }

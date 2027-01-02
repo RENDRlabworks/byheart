@@ -702,18 +702,34 @@ final class ByheartUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["No JSON export yet."].waitForExistence(timeout: 5))
         app.buttons["Export JSON"].tap()
         tapInShareSheet("Copy", snapshot: "export-sheet")
-        let done = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Last JSON export'")).firstMatch
-        XCTAssertTrue(done.waitForExistence(timeout: 15), "The export was not noticed")
+        XCTAssertTrue(app.cells["Copy"].waitForNonExistence(timeout: 15))
+        sleep(2)
+        XCTAssertTrue(app.staticTexts["No JSON export yet."].exists, "A copy is no backup")
         app.buttons["Back"].firstMatch.tap()
-        waitForCount("8 quotes")
-        XCTAssertFalse(reminder.exists, "The reminder stayed after an export")
-
-        app.terminate()
-        launch("-demo", "-demo-backup-due")
-        XCTAssertTrue(reminder.waitForExistence(timeout: 10))
+        XCTAssertTrue(reminder.waitForExistence(timeout: 5))
         app.buttons["Not now"].tap()
         XCTAssertTrue(reminder.waitForNonExistence(timeout: 5))
         waitForCount("8 quotes")
+
+        // An export from long ago is fine until something changes.
+        app.terminate()
+        launch("-demo", "-demo-backup-old")
+        waitForCount("8 quotes")
+        XCTAssertFalse(reminder.exists, "Nothing has changed since the last export")
+        rows.firstMatch.tap()
+        openForm(with: app.buttons["Edit"])
+        write(" Aloud", in: "note-input")
+        app.buttons["save"].tap()
+        waitForFormToClose()
+        app.buttons["Back"].firstMatch.tap()
+        XCTAssertTrue(reminder.waitForExistence(timeout: 5), "A changed note is not in the last export")
+        sleep(1)
+        snap("backup-changed")
+        app.buttons["Export"].tap()
+        let status = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Last JSON export' AND label ENDSWITH 'It does not have your latest changes.'"))
+        XCTAssertTrue(status.firstMatch.waitForExistence(timeout: 5))
+        sleep(1)
+        snap("backup-status")
     }
 
     /// Goes through with it, because the system's sheet can exist without being on the screen.

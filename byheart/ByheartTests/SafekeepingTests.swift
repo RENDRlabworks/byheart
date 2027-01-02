@@ -142,6 +142,22 @@ final class SafekeepingTests: XCTestCase {
         XCTAssertEqual(try other.mainContext.fetch(Library.newestFirst).map(\.isFavorite), [true])
     }
 
+    /// The reminder goes by this, so it has to hear of an edit, and nothing else may bring it back.
+    func testOnlyWhatAnExportHoldsCountsAsAChange() throws {
+        func isRemembered(_ change: () throws -> Void) rethrows -> Bool {
+            ByheartTheme.defaults.removeObject(forKey: BackupReminder.lastChangeKey)
+            try change()
+            return ByheartTheme.defaults.object(forKey: BackupReminder.lastChangeKey) != nil
+        }
+        let quote = try library.add(QuoteDraft(text: "One", tags: ["a"]))
+        XCTAssertTrue(try isRemembered { try library.update(quote, with: QuoteDraft(text: "One", note: "Why", tags: ["a"])) })
+        let file = try library.backup()
+        XCTAssertFalse(try isRemembered { _ = try library.restore(file) }, "All of it was here")
+        XCTAssertTrue(try isRemembered { try library.delete(quote) })
+        XCTAssertFalse(try isRemembered { try library.emptyTrash(onlyExpired: false) }, "It was not in an export before either")
+        XCTAssertTrue(try isRemembered { _ = try library.restore(file) })
+    }
+
     // MARK: Quote of the day
 
     private func emptySettings() throws -> UserDefaults {

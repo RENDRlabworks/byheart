@@ -5,7 +5,7 @@ import UserNotifications
 import XCTest
 @testable import ByheartKit
 
-/// A note is written for nobody else, so it must not leave the library with the quote. Only an export has it.
+/// A note is written for nobody else, so it must not leave the library with the quote. Only an export can have it.
 @MainActor
 final class PrivacyTests: XCTestCase {
     private let secret = "Zanzibar"
@@ -30,6 +30,17 @@ final class PrivacyTests: XCTestCase {
             XCTAssertNotNil(pictures[0])
             XCTAssertEqual(pictures[0], pictures[1], "\(shape)")
         }
+    }
+
+    /// JSON is for getting everything back. Markdown may well be for someone else.
+    func testExports() throws {
+        let container = try ByheartStore.open(.inMemory), library = Library(container.mainContext)
+        try library.add(quote)
+        let backup = try library.backup()
+        XCTAssertTrue(String(decoding: try backup.json(), as: UTF8.self).contains(secret))
+        XCTAssertTrue(backup.markdown().contains("Only connect."))
+        XCTAssertFalse(backup.markdown().contains(secret))
+        XCTAssertTrue(backup.markdown(withNotes: true).contains(secret))
     }
 
     func testNotificationsAndTheWidget() throws {

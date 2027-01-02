@@ -17,10 +17,10 @@ The gear in the library toolbar opens Settings: theme, quote of the day, export 
 - **Widgets** show the quote of the day on the Home Screen in three sizes, and on the Lock Screen above or below the clock, in the colours of your theme. Tap one to open its quote. Settings, then Widgets shows how to add them.
 - **New quotes** have two buttons on the card: one shows another, the other adds the quote to your library with its topics as tags. In your library, the card has a star for your favorites instead. Pick the topics you like in Settings.
 - **Voice:** tap the button in the quote box and say the quote. The dots follow your voice. Speech becomes text on the iPhone when iOS supports that for your language, and otherwise on Apple's servers. No recording is kept. The share sheet has no voice button, because iOS gives extensions no microphone.
-- **Notes** say why a quote matters to you. You can write one when you save from another app, too. They stay in your library: only an export has them, never a picture or text you share, the daily notification or the widget.
+- **Notes** say why a quote matters to you. You can write one when you save from another app, too. They stay in your library, and never show in a picture or text you share, the daily notification or the widget. A JSON export has them, because it is there to bring everything back. A Markdown export has them only if you turn that on.
 - **Unfinished quotes** stay when you leave the app in the middle of one, also when you were editing. Open the form again to go on or to start fresh. What you left in the share sheet of another app waits at the top of the library.
 - **Recently Deleted** keeps a deleted quote for 30 days. Exports leave these out, and importing a file puts back any that are in it.
-- **Backup reminder:** builds without iCloud suggest an export once there are five quotes, and again after 30 days if anything new was added.
+- **Backup reminder:** builds without iCloud suggest an export once there are five quotes, and again after 30 days if anything in your library has changed since. Saving the file or sending it somewhere counts. Copying it does not, because the next thing you copy replaces it.
 - **Share** turns a quote into a picture in the colours of your theme and with its ribbon, square for messages and posts or tall for stories, or sends it as text. The size of the words follows the length of the quote, and its last line is in italics.
 - Press and hold a quote to copy, share, favorite, edit or delete it from the list.
 
@@ -63,7 +63,7 @@ Leave `format` alone. Raise it only for a change that older versions of the app 
 
 ## Export format
 
-JSON holds every quote and tag and is safe to import twice: quotes are matched by `id`, then by wording, and anything already saved is skipped. Only `text` is required, so a file written by hand works too:
+JSON holds every quote and tag except what is in Recently Deleted, and is safe to import twice: quotes are matched by `id`, then by wording, and anything already saved is skipped. Only `text` is required, so a file written by hand works too:
 
 ```json
 { "quotes": [{ "text": "Simplify, simplify.", "author": "Thoreau", "tags": ["simplicity"], "favorite": true }] }

@@ -67,12 +67,17 @@ final class RefusedSaveTests: XCTestCase {
         try XCTUnwrap(try library.tag(named: name))
     }
 
+    /// Whether the reminder to export will hear of a change.
+    private var isRemembered: Bool { ByheartTheme.defaults.object(forKey: BackupReminder.lastChangeKey) != nil }
+
     /// Makes the change, which has to fail and leave nothing behind.
     private func checkRefused(_ change: () throws -> Void, line: UInt) throws {
         let context = container.mainContext
         let before = try contents(of: context)
         let onScreen = try context.fetch(FetchDescriptor<Quote>(sortBy: [SortDescriptor(\.text)]))
+        ByheartTheme.defaults.removeObject(forKey: BackupReminder.lastChangeKey)
         XCTAssertThrowsError(try change(), line: line)
+        XCTAssertFalse(isRemembered, line: line)
         XCTAssertEqual(onScreen.map(Row.init), before.rows, "Still on screen, but not saved", line: line)
         XCTAssertEqual(try contents(of: context), before, "Read again, but not saved", line: line)
         XCTAssertEqual(try contents(of: ModelContext(container)), before, line: line)
@@ -80,7 +85,7 @@ final class RefusedSaveTests: XCTestCase {
     }
 
     /// Makes the change on a full disk, then with a save that fails, and then twice when nothing is wrong.
-    private func check(_ change: () throws -> Void, line: UInt = #line) throws {
+    private func check(isInExport: Bool = true, _ change: () throws -> Void, line: UInt = #line) throws {
         let context = container.mainContext
         let before = try contents(of: context)
         Library.checkRoom = { throw CocoaError(.fileWriteOutOfSpace) }
@@ -93,6 +98,7 @@ final class RefusedSaveTests: XCTestCase {
         try change()
         let after = try contents(of: context)
         XCTAssertNotEqual(after, before, "Trying again did nothing", line: line)
+        XCTAssertEqual(isRemembered, isInExport, line: line)
         XCTAssertEqual(try contents(of: ModelContext(container)), after, line: line)
         try change()
         XCTAssertEqual(try contents(of: context), after, "Twice is not the same as once", line: line)
@@ -114,7 +120,7 @@ final class RefusedSaveTests: XCTestCase {
     }
 
     func testEmptyingRecentlyDeleted() throws {
-        try check { try library.emptyTrash(onlyExpired: false) }
+        try check(isInExport: false) { try library.emptyTrash(onlyExpired: false) }
     }
 
     func testAddingANewQuote() throws {

@@ -152,16 +152,18 @@ struct ShareScreen: View {
     }
 }
 
-/// The system share sheet. `ShareLink` shows the same one but never says whether anything was saved.
+/// The system share sheet. `ShareLink` shows the same one but never says what was done.
 @MainActor
 enum ShareSheet {
     /// Opened over the whole app, because inside a SwiftUI sheet it stays invisible.
-    static func open(_ item: Any, onFinish: @escaping (_ isDone: Bool) -> Void = { _ in }) {
+    static func open(_ item: Any, onDone: @escaping (UIActivity.ActivityType) -> Void = { _ in }) {
         let windows = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }
         guard var top = windows.first?.rootViewController else { return }
         while let next = top.presentedViewController { top = next }
         let sheet = UIActivityViewController(activityItems: [item], applicationActivities: nil)
-        sheet.completionWithItemsHandler = { _, isDone, _, _ in onFinish(isDone) }
+        sheet.completionWithItemsHandler = { action, isDone, _, _ in
+            if let action, isDone { onDone(action) }
+        }
         top.present(sheet, animated: true)
     }
 }

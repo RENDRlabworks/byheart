@@ -82,10 +82,12 @@ final class BackupTests: XCTestCase {
         entry.source = "Book"
         entry.page = "12"
         entry.note = "Why it matters"
-        let text = Backup(exportedAt: Date(timeIntervalSince1970: 1_700_000_000), tags: [], quotes: [entry]).markdown()
+        let backup = Backup(exportedAt: Date(timeIntervalSince1970: 1_700_000_000), tags: [], quotes: [entry])
+        let text = backup.markdown(withNotes: true)
         XCTAssertTrue(text.hasPrefix("# Byheart\n\n1 quote, exported 2023-11-1"))
         XCTAssertTrue(text.contains("> First \\*line\\*\n>\n> \\# not a heading\n\nAnn\\_e, *Book*, p. 12\n\nNote: Why it matters\n\nTags: life, time\n\nAdded 2023-11-1"))
         XCTAssertTrue(text.hasSuffix("\n"))
+        XCTAssertEqual(backup.markdown(), text.replacingOccurrences(of: "Note: Why it matters\n\n", with: ""))
         XCTAssertEqual(Backup.escaped("1. one"), "1\\. one")
         XCTAssertEqual(Backup.escaped("1984 was"), "1984 was")
     }

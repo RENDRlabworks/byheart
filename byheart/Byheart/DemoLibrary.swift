@@ -5,7 +5,8 @@ import SwiftData
 import SwiftUI
 
 /// Sample quotes in memory, for UI tests and screenshots. Launch with `-demo` or `-demo-empty`,
-/// add `-demo-backup-due` to see the reminder, `-demo-new` for a quote of the day that is not in the library,
+/// add `-demo-backup-due` to see the reminder, `-demo-backup-old` for a last export long ago and nothing changed since,
+/// `-demo-new` for a quote of the day that is not in the library,
 /// `-demo-long` for a ninth quote that is too long for a square picture, and `-demo-refusing` to have
 /// every other save turned down, so each change fails once and works when it is tried again. That also
 /// turns down every notification. `-demo-full` acts as if the iPhone had no room left to open the library.
@@ -26,12 +27,13 @@ enum DemoLibrary {
         let quotes = (arguments.contains("-demo-long") ? [long] : []) + Self.quotes
         for (index, draft) in quotes.reversed().enumerated() {
             let quote = try library.add(draft, id: id(of: index))
-            quote.dateAdded = Date(timeIntervalSinceNow: Double(index - quotes.count) * 86_400)
+            quote.dateAdded = daysAgo(quotes.count - index + (arguments.contains("-demo-backup-old") ? 60 : 0))
             quote.isFavorite = ["Seneca", "William Morris"].contains(quote.author) && !quote.source.hasPrefix("Letters")
             if quote.author == "William Morris", !arguments.contains("-demo-new") { show(quote.uuid) }
         }
         let gone = try library.add(QuoteDraft(text: "The unexamined life is not worth living.", author: "Socrates", source: "Apology"))
-        try library.delete(gone, now: Date(timeIntervalSinceNow: -12 * 86_400))
+        try library.delete(gone, now: daysAgo(12))
+        ByheartTheme.defaults.removeObject(forKey: BackupReminder.lastChangeKey)
         if arguments.contains("-demo-refusing") {
             Library.save = { context in
                 isRefusing.toggle()
@@ -41,6 +43,8 @@ enum DemoLibrary {
         }
         return container
     }
+
+    private static func daysAgo(_ days: Int) -> Date { Date(timeIntervalSinceNow: -Double(days) * 86_400) }
 
     @MainActor private static var isRefusing = false
 
@@ -95,7 +99,8 @@ enum DemoLibrary {
         } else {
             settings.set(DailySource.library.rawValue, forKey: DailyQuote.sourceKey)
         }
-        settings.set(arguments.contains("-demo-backup-due") ? 0 : Date.now.timeIntervalSince1970, forKey: BackupReminder.lastExportKey)
+        let lastExport = arguments.contains("-demo-backup-old") ? daysAgo(40) : .now
+        settings.set(arguments.contains("-demo-backup-due") ? 0 : lastExport.timeIntervalSince1970, forKey: BackupReminder.lastExportKey)
     }
 
     /// Makes this the quote of the day, so screenshots do not change from run to run.

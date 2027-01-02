@@ -39,6 +39,7 @@ struct QuoteListScreen: View {
     @AppStorage(QuoteOrder.key, store: ByheartTheme.defaults) private var order: QuoteOrder = .newest
     @AppStorage(DailyQuote.isShownKey, store: ByheartTheme.defaults) private var showsDaily = true
     @AppStorage(BackupReminder.lastExportKey, store: ByheartTheme.defaults) private var lastExport = 0.0
+    @AppStorage(BackupReminder.lastChangeKey, store: ByheartTheme.defaults) private var lastChange = 0.0
     @AppStorage(BackupReminder.snoozedKey, store: ByheartTheme.defaults) private var snoozed = 0.0
     @Query(Library.newestFirst) private var quotes: [Quote]
     @Query(sort: \Tag.name) private var tags: [Tag]
@@ -73,7 +74,8 @@ struct QuoteListScreen: View {
 
     private var isBackupDue: Bool {
         !LibraryStorage.syncs && BackupReminder.isDue(
-            quotes: quotes.count, newest: quotes.first?.dateAdded, lastExport: Date(stamp: lastExport), snoozed: Date(stamp: snoozed)
+            quotes: quotes.count, newest: quotes.first?.dateAdded, lastChange: Date(stamp: lastChange),
+            lastExport: Date(stamp: lastExport), snoozed: Date(stamp: snoozed)
         )
     }
 }
@@ -408,9 +410,9 @@ struct BackupNotice: View {
         Notice(.attention, symbol: "square.and.arrow.up") {
             Text("Back up your quotes").font(.geist(14, .semibold))
             if let lastExport {
-                Text("They are only on this iPhone, and your last export was \(lastExport, format: .dateTime.day().month(.wide)).")
+                Text("Your last export was on \(lastExport, format: .dateTime.day().month(.wide)). What you changed since then is only on this iPhone.")
             } else {
-                Text("They are only on this iPhone, and you have not exported them yet.")
+                Text("They are only on this iPhone. Deleting the app deletes them.")
             }
             FlowLayout(spacing: 8) {
                 Button("Export", action: export).buttonStyle(PrimerButtonStyle())

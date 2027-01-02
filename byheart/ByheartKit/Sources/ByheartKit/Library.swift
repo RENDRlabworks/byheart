@@ -133,7 +133,8 @@ public struct Library {
         }
         guard !gone.isEmpty else { return }
         let ids = gone.map(\.uuid)
-        try saving {
+        // An export leaves these out, so it has missed nothing.
+        try saving(countsAsChange: false) {
             for quote in gone { context.delete(quote) }
         }
         for id in ids { drafts.forget(.edit(id)) }
@@ -199,6 +200,8 @@ public struct Library {
 
     public func backup() throws -> Backup {
         Backup(
+            // Before reading, so that a change from the share sheet in the meantime counts as a later one.
+            exportedAt: .now,
             tags: try tags().map { Backup.Tag(name: $0.name, color: $0.colorHex) },
             quotes: try context.fetch(Self.newestFirst).map { quote in
                 Backup.Quote(
@@ -244,11 +247,14 @@ public struct Library {
     }
 
     /// Writes to disk straight away, or puts everything back when that fails.
-    private func saving<Result>(_ change: () throws -> Result) throws -> Result {
+    /// Remembers when, for the reminder to export.
+    private func saving<Result>(countsAsChange: Bool = true, _ change: () throws -> Result) throws -> Result {
         try Self.checkRoom()
         do {
             let result = try change()
+            let isChange = countsAsChange && context.hasChanges
             try Self.save(context)
+            if isChange { ByheartTheme.defaults.set(Date.now.timeIntervalSince1970, forKey: BackupReminder.lastChangeKey) }
             return result
         } catch {
             undo()

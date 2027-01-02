@@ -45,7 +45,7 @@ struct SettingsScreen: View {
                     link("Save from Safari and Books", "", to: .help)
                 }
                 section("About") {
-                    fact("Quotes are stored", LibraryStorage.syncs ? "In your iCloud" : "On this iPhone")
+                    fact("Quotes are stored", LibraryStorage.syncs ? "In your iCloud" : "Only on this iPhone")
                     fact("Version", version)
                 }
             }
