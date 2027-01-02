@@ -1,0 +1,108 @@
+{
+  "app" : "Byheart",
+  "exportedAt" : "2027-01-02T17:00:00.250Z",
+  "quotes" : [
+    {
+      "author" : "Odile Marrow",
+      "dateAdded" : "2026-12-24T18:30:00.123Z",
+      "favorite" : true,
+      "id" : "B7E4A200-0000-4000-8000-000000000007",
+      "note" : "For the first page of the cookbook.\n\nAsk Bo about the drawing 🍲",
+      "page" : "12",
+      "source" : "The Kitchen Almanac",
+      "tags" : [
+        "café",
+        "patience"
+      ],
+      "text" : "A kettle never argues with the fire."
+    },
+    {
+      "author" : "Captain Juniper",
+      "dateAdded" : "2026-12-20T07:05:09.007Z",
+      "favorite" : false,
+      "id" : "B7E4A200-0000-4000-8000-000000000006",
+      "note" : "",
+      "page" : "Chapter 3",
+      "source" : "Letters from the Pier",
+      "tags" : [
+        "sea"
+      ],
+      "text" : "“Where does the tide go?” she asked.\n“Home,” said the lighthouse. 🌊"
+    },
+    {
+      "author" : "Aunt Plum",
+      "dateAdded" : "2026-11-30T23:59:59.999Z",
+      "favorite" : false,
+      "id" : "B7E4A200-0000-4000-8000-000000000004",
+      "note" : "🇨🇭 👋🏽",
+      "page" : "",
+      "source" : "",
+      "tags" : [
+        "for later 📌"
+      ],
+      "text" : "Bring everyone. 👩‍👩‍👧‍👦"
+    },
+    {
+      "author" : "",
+      "dateAdded" : "2026-10-02T04:03:02.001Z",
+      "favorite" : false,
+      "id" : "B7E4A200-0000-4000-8000-000000000003",
+      "note" : "",
+      "page" : "",
+      "source" : "",
+      "tags" : [
+
+      ],
+      "text" : "Чайник не спорит с огнём.\nやかんは火と言い争わない。\nالإبريق لا يجادل النار."
+    },
+    {
+      "author" : "",
+      "dateAdded" : "2026-02-28T09:10:11.120Z",
+      "favorite" : false,
+      "id" : "B7E4A200-0000-4000-8000-000000000002",
+      "note" : "",
+      "page" : "",
+      "source" : "Notes on \"Notes\"",
+      "tags" : [
+
+      ],
+      "text" : "Tabs\tand \\ and \"these\" and / are only letters."
+    },
+    {
+      "author" : "",
+      "dateAdded" : "2025-12-31T23:00:00.000Z",
+      "favorite" : false,
+      "id" : "B7E4A200-0000-4000-8000-000000000001",
+      "note" : "",
+      "page" : "",
+      "source" : "",
+      "tags" : [
+
+      ],
+      "text" : "Only words."
+    }
+  ],
+  "tags" : [
+    {
+      "color" : "0e8a16",
+      "name" : "café"
+    },
+    {
+      "color" : "d93f0b",
+      "name" : "for later 📌"
+    },
+    {
+      "color" : "1d76db",
+      "name" : "patience"
+    },
+    {
+      "color" : "fbca04",
+      "name" : "sea"
+    },
+    {
+      "color" : "cfd3d7",
+      "name" : "unused"
+    }
+  ],
+  "version" : 1
+}

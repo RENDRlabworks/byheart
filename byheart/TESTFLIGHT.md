@@ -44,6 +44,13 @@ The upload step writes the key to a temporary file on the GitHub-hosted Mac and 
 
 These builds are restricted to internal TestFlight testing. The workflow does not submit an App Store release. TestFlight builds expire after 90 days. Export a JSON backup from Byheart before deleting a local-only build or changing storage modes. The browser preview has its own library.
 
+## Keep what each build wrote
+
+An update must open every library and every export that an earlier build wrote. `ByheartTests/Fixtures` has both from earlier builds, always with the same invented quotes, and the unit tests open them all. Add a pair for each App Store release, and after an upload that changed how quotes are saved or exported:
+
+1. In [Actions → Byheart](https://github.com/RENDRlabworks/byheart/actions/workflows/byheart.yml), open the run of the commit you uploaded and download `results-system`. GitHub keeps it for 7 days.
+2. Copy `fixtures/Byheart.store` and `fixtures/Byheart.json` from it to `ByheartTests/Fixtures`, and name both after the build, such as `build-16.1.store` and `build-16.1.json`. Never change or remove the ones that are there.
+
 ## Optional iCloud sync
 
 Keep the local option for a first preview. The workflow changes only a temporary copy of the project and sets `BYHEART_LOCAL_PREVIEW` for that archive. Standard project builds retain their existing configuration.

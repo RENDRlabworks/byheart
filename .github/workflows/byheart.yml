@@ -50,6 +50,9 @@ jobs:
           xcodebuild build-for-testing $XCODE -destination "$PHONE" 2>&1 | tee "$RUNNER_TEMP/out/build.log" | grep -E "$SHOW"
       - name: Library tests
         if: matrix.part == 'system'
+        env:
+          # The library and export of this version, for a later one to open.
+          TEST_RUNNER_FIXTURES: ${{ runner.temp }}/out/fixtures
         run: |
           set -o pipefail
           xcodebuild test-without-building $XCODE -destination "$PHONE" -only-testing:ByheartTests \
