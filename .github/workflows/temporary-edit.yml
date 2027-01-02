@@ -1,0 +1,266 @@
+name: Temporary look at the Edit button
+
+# In one test run the app took a tap on Edit and did not open the form. This repeats the tap with logging.
+on:
+  push:
+    paths: [".github/workflows/temporary-edit.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: temporary-edit-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tap:
+    name: Tap Edit again and again (${{ matrix.name }})
+    runs-on: macos-26
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: loop, mode: loop, load: 0 }
+          - { name: launch, mode: launch, load: 0 }
+          - { name: search, mode: search, load: 0 }
+          - { name: launch-busy, mode: launch, load: 2 }
+          - { name: search-busy, mode: search, load: 2 }
+    defaults:
+      run:
+        working-directory: byheart
+    env:
+      XCODE: -project Byheart.xcodeproj -scheme Byheart -derivedDataPath build CODE_SIGN_IDENTITY=-
+    steps:
+      - uses: actions/checkout@v5
+      - name: Add the logging
+        run: |
+          python3 - <<'END_OF_FILE'
+          def edit(path, *pairs):
+              text = open(path).read()
+              for old, new in pairs:
+                  assert text.count(old) == 1, (path, text.count(old), old)
+                  text = text.replace(old, new)
+              open(path, "w").write(text)
+
+          edit("Byheart/ByheartApp.swift", ("        Geist.register()\n", "        Trace.start()\n        Geist.register()\n"))
+          edit("Byheart/RootView.swift", ("        NavigationStack(path: $path) {\n", "        let _ = Trace.log(\"root body\")\n        NavigationStack(path: $path) {\n"))
+          edit(
+              "Byheart/QuoteScreen.swift",
+              ("    var body: some View {\n        Group {\n", "    var body: some View {\n        let _ = Trace.log(\"page body, found \\(matches.count), editing \\(isEditing)\")\n        Group {\n"),
+              (
+                  "                        QuoteForm(.edit(quote)) { isEditing = false }\n",
+                  "                        QuoteForm(.edit(quote)) { isEditing = false }\n"
+                  "                            .onAppear { Trace.log(\"form appeared\") }\n"
+                  "                            .onDisappear { Trace.log(\"form gone\") }\n",
+              ),
+              (
+                  "Button { isEditing = true } label: { Label(\"Edit\", systemImage: \"pencil\") }\n",
+                  "Button {\n            Trace.log(\"Edit action, editing was \\(isEditing)\")\n            isEditing = true\n"
+                  "        } label: { Label(\"Edit\", systemImage: \"pencil\") }\n",
+              ),
+          )
+          edit(
+              "ByheartKit/Sources/ByheartKit/Components.swift",
+              (
+                  "                .opacity(isFilled && configuration.isPressed ? 0.85 : 1)\n",
+                  "                .opacity(isFilled && configuration.isPressed ? 0.85 : 1)\n"
+                  "                .onChange(of: configuration.isPressed) { Trace.log(\"pressed \\($1)\") }\n",
+              ),
+          )
+          END_OF_FILE
+          cat > ByheartKit/Sources/ByheartKit/Trace.swift <<'END_OF_FILE'
+          import ObjectiveC
+          import OSLog
+          import UIKit
+
+          /// Writes down each touch, each press and each sheet, to see where a tap on Edit gets lost.
+          public enum Trace {
+              private static let logger = Logger(subsystem: "trace", category: "app")
+
+              /// The simulator's apps can write to the Mac's own folders.
+              private static let file = open("/tmp/trace.txt", O_WRONLY | O_APPEND | O_CREAT, 0o644)
+
+              public static func log(_ text: String) {
+                  logger.notice("\(text, privacy: .public)")
+                  let line = String(format: "%.3f app  %@\n", Date.now.timeIntervalSince1970, text)
+                  _ = line.withCString { write(file, $0, strlen($0)) }
+              }
+
+              @MainActor
+              public static func start() {
+                  swap(UIWindow.self, #selector(UIWindow.sendEvent(_:)), #selector(UIWindow.traceSend(_:)))
+                  swap(
+                      UIViewController.self, #selector(UIViewController.present(_:animated:completion:)),
+                      #selector(UIViewController.tracePresent(_:animated:completion:)))
+                  log("launched")
+              }
+
+              private static func swap(_ type: AnyClass, _ old: Selector, _ new: Selector) {
+                  guard let a = class_getInstanceMethod(type, old), let b = class_getInstanceMethod(type, new) else { return log("nothing to swap") }
+                  method_exchangeImplementations(a, b)
+              }
+          }
+
+          extension UIWindow {
+              @objc func traceSend(_ event: UIEvent) {
+                  let touches = (event.allTouches ?? []).filter { $0.window === self && $0.phase != .moved && $0.phase != .stationary }
+                  let receivers = touches.map { $0.gestureRecognizers ?? [] }
+                  for touch in touches {
+                      Trace.log("touch \(touch.phase.rawValue) at \(touch.location(in: self)) on \(touch.view.map { String(describing: type(of: $0)) } ?? "nothing")")
+                  }
+                  traceSend(event)
+                  for recognizers in receivers {
+                      Trace.log("recognizers " + recognizers.map { "\(type(of: $0)):\($0.state.rawValue)" }.joined(separator: " "))
+                  }
+              }
+          }
+
+          extension UIViewController {
+              @objc func tracePresent(_ controller: UIViewController, animated: Bool, completion: (() -> Void)?) {
+                  let already = presentedViewController.map { String(describing: type(of: $0)) } ?? "nothing"
+                  Trace.log("present \(type(of: controller)) on \(type(of: self)), shows \(already), in a window \(viewIfLoaded?.window != nil)")
+                  tracePresent(controller, animated: animated, completion: completion)
+              }
+          }
+          END_OF_FILE
+          cat > ByheartUITests/StressTests.swift <<'END_OF_FILE'
+          import OSLog
+          import XCTest
+
+          @MainActor
+          final class StressTests: XCTestCase {
+              private let app = XCUIApplication()
+              private let logger = Logger(subsystem: "trace", category: "test")
+              private static var cycle = 0
+              private static var lost = 0
+              private static let file = open("/tmp/trace.txt", O_WRONLY | O_APPEND | O_CREAT, 0o644)
+
+              override func setUp() async throws {
+                  continueAfterFailure = true
+              }
+
+              private func log(_ text: String) {
+                  logger.notice("\(text, privacy: .public)")
+                  print("STRESS \(Date.now.formatted(.iso8601)) \(text)")
+                  let line = String(format: "%.3f test %@\n", Date.now.timeIntervalSince1970, text)
+                  _ = line.withCString { write(Self.file, $0, strlen($0)) }
+              }
+
+              private func wait(_ seconds: Double, for condition: () -> Bool) -> Bool {
+                  let end = Date.now.addingTimeInterval(seconds)
+                  repeat { if condition() { return true } } while Date.now < end
+                  return false
+              }
+
+              private var rows: XCUIElementQuery { app.buttons.matching(identifier: "quote-row") }
+
+              private func search() {
+                  app.buttons["chip-stoicism"].tap()
+                  for word in ["life", "toast"] {
+                      let field = app.descendants(matching: .any).matching(identifier: "search-input").element(boundBy: 0)
+                      field.tap()
+                      field.typeText(word)
+                      _ = wait(3) { (field.value as? String)?.hasSuffix(word) == true }
+                      app.buttons["Clear"].tap()
+                  }
+                  _ = wait(5) { !app.keyboards.firstMatch.exists }
+              }
+
+              func testEdit() {
+                  let environment = ProcessInfo.processInfo.environment
+                  let mode = environment["MODE"] ?? "launch"
+                  guard let end = Double(environment["END"] ?? ""), Date.now.timeIntervalSince1970 < end else { return }
+                  var isOpen = false
+                  for _ in 1...(mode == "loop" ? 10 : 5) {
+                      Self.cycle += 1
+                      let cycle = Self.cycle
+                      if !isOpen || mode != "loop" {
+                          app.launchArguments = ["-demo"]
+                          app.launch()
+                          guard wait(30, for: { rows.firstMatch.exists }) else {
+                              log("cycle \(cycle): no quotes")
+                              continue
+                          }
+                          isOpen = true
+                      }
+                      if mode == "search" { search() }
+                      log("cycle \(cycle): tapping a quote")
+                      rows.element(boundBy: 0).tap()
+                      guard wait(10, for: { app.buttons["Copy"].exists }) else {
+                          log("cycle \(cycle): the quote did not open")
+                          XCTFail("Cycle \(cycle): the quote did not open")
+                          isOpen = false
+                          continue
+                      }
+                      // The app's own test takes a picture here and then taps right away.
+                      let takesPicture = Bool.random()
+                      if takesPicture { _ = XCUIScreen.main.screenshot() } else { usleep(.random(in: 0...1_500_000)) }
+                      log("cycle \(cycle): tapping Edit\(takesPicture ? " after a picture" : "")")
+                      app.buttons["Edit"].tap()
+                      guard wait(6, for: { app.buttons["save"].exists }) else {
+                          Self.lost += 1
+                          log("cycle \(cycle): LOST")
+                          XCTFail("Cycle \(cycle): the form did not open")
+                          for tap in 2...4 {
+                              app.buttons["Edit"].tap()
+                              let didOpen = wait(6) { app.buttons["save"].exists }
+                              log("cycle \(cycle): tap \(tap) \(didOpen ? "opened it" : "got lost too")")
+                              if didOpen { break }
+                          }
+                          isOpen = false
+                          continue
+                      }
+                      log("cycle \(cycle): open")
+                      if mode == "loop" {
+                          app.buttons["Cancel"].tap()
+                          _ = wait(5) { !app.buttons["save"].exists }
+                          app.buttons["Back"].firstMatch.tap()
+                          isOpen = wait(5) { !app.buttons["Copy"].exists && rows.firstMatch.exists }
+                      }
+                  }
+                  log("so far \(Self.cycle) cycles, \(Self.lost) lost")
+              }
+          }
+          END_OF_FILE
+      - name: Pick the simulator
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          id=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries | sort_by(.key)[] | select(.key | contains("iOS")) | .value[] | select(.name == "iPhone 17").udid] | last')
+          echo "Using $id"
+          echo "SIMULATOR=$id" >> "$GITHUB_ENV"
+          echo "PHONE=platform=iOS Simulator,id=$id" >> "$GITHUB_ENV"
+          xcrun simctl boot "$id" || true
+      - name: Build
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing $XCODE -destination "$PHONE" 2>&1 | tee "$RUNNER_TEMP/out/build.log" | grep -E "error:|\*\* "
+      - name: Tap
+        env:
+          TEST_RUNNER_MODE: ${{ matrix.mode }}
+          LOAD: ${{ matrix.load }}
+        run: |
+          set -o pipefail
+          trap 'kill $(jobs -p) 2> /dev/null || true' EXIT
+          xcrun simctl bootstatus "$SIMULATOR"
+          xcrun simctl ui "$SIMULATOR" appearance light
+          xcrun simctl spawn "$SIMULATOR" log stream --style compact --predicate \
+            'subsystem == "trace" OR (process == "Byheart" AND (subsystem == "com.apple.UIKit" OR subsystem CONTAINS "SwiftUI"))' \
+            > "$RUNNER_TEMP/out/app.log" 2>&1 &
+          for _ in $(seq "$LOAD"); do yes > /dev/null & done
+          export TEST_RUNNER_END=$(( $(date +%s) + 45 * 60 ))
+          xcodebuild test-without-building $XCODE -destination "$PHONE" -only-testing:ByheartUITests/StressTests -test-iterations 80 \
+            -resultBundlePath "$RUNNER_TEMP/tap.xcresult" 2>&1 | tee "$RUNNER_TEMP/out/tap.log" | grep -E "STRESS|error:|\*\* "
+      - name: Collect the logs
+        if: always()
+        run: |
+          cp /tmp/trace.txt "$RUNNER_TEMP/out/" || true
+          xcrun xcresulttool export attachments --path "$RUNNER_TEMP/tap.xcresult" --output-path "$RUNNER_TEMP/out/shots" || true
+          find ~/Library/Logs/DiagnosticReports -name "*.ips" -exec cp {} "$RUNNER_TEMP/out/" \; || true
+          ls -la "$RUNNER_TEMP/out"
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: taps-${{ matrix.name }}
+          path: ${{ runner.temp }}/out
+          retention-days: 7
