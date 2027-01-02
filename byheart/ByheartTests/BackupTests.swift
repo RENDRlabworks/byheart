@@ -6,6 +6,10 @@ final class BackupTests: XCTestCase {
         Backup.Quote(id: id, text: text, author: author, source: "", page: "", note: "", tags: tags, dateAdded: Date(timeIntervalSince1970: time))
     }
 
+    private func saved(_ quote: Backup.Quote, isDeleted: Bool = false) -> Backup.Saved {
+        Backup.Saved(id: quote.id, draft: quote.draft, isDeleted: isDeleted)
+    }
+
     func testRoundTripIsByteForByte() throws {
         let tricky = "Line one\nLine \"two\" \\ / \u{201C}curly\u{201D} \u{1F30A}\ttab caf\u{00E9} cafe\u{301}"
         let first = Backup(
@@ -22,7 +26,8 @@ final class BackupTests: XCTestCase {
         XCTAssertEqual(second.quotes.map(\.text), first.quotes.map(\.text))
         XCTAssertEqual(second.quotes.map(\.favorite), first.quotes.map(\.favorite))
         XCTAssertEqual(second.tags, first.tags)
-        XCTAssertTrue(second.newQuotes(existingIDs: Set(first.quotes.map(\.id)), existingKeys: []).added.isEmpty)
+        let plan = second.plan(for: first.quotes.map { saved($0) })
+        XCTAssertEqual([plan.new.count, plan.deleted.count, plan.alreadySaved, plan.differences.count], [0, 0, 200, 0])
     }
 
     /// The file keeps milliseconds, so anything finer must not decide the order.
@@ -68,13 +73,69 @@ final class BackupTests: XCTestCase {
         XCTAssertEqual(error(#"{"version":2,"quotes":{"new":"shape"}}"#), .newerVersion)
     }
 
+    /// Half a file must not pass for a small one.
+    func testRejectsAFileThatWasCutOff() throws {
+        let whole = try Backup(tags: [.init(name: "life", color: "0e8a16")], quotes: [quote("One", tags: ["life"]), quote("Two \u{1F30A}")]).json()
+        XCTAssertNoThrow(try Backup(json: whole))
+        for length in 0..<whole.count {
+            XCTAssertThrowsError(try Backup(json: whole.prefix(length)), "\(length) of \(whole.count) bytes") {
+                XCTAssertEqual($0 as? Backup.ReadError, .notABackup)
+            }
+        }
+    }
+
     func testImportSkipsWhatIsAlreadyThere() {
-        let known = quote("Known by id")
+        let known = quote("Known by id"), deleted = quote("Deleted here")
         let twice = [quote("Said twice", at: 2), quote("Said twice!", at: 1)]
-        let file = Backup(tags: [], quotes: [known, quote("KNOWN by   words."), quote("  ")] + twice)
-        let plan = file.newQuotes(existingIDs: [known.id], existingKeys: [TextFold.duplicateKey("Known by words")])
+        let file = Backup(tags: [], quotes: [known, quote("KNOWN by   words."), deleted, quote("  ")] + twice)
+        let plan = file.plan(for: [saved(known), saved(quote("Known by words")), saved(deleted, isDeleted: true)])
         XCTAssertEqual(plan.alreadySaved, 2)
-        XCTAssertEqual(plan.added.map(\.text), ["Said twice", "Said twice!"])
+        XCTAssertEqual(plan.deleted, [deleted.id])
+        XCTAssertEqual(plan.new.map(\.text), ["Said twice", "Said twice!"])
+        XCTAssertEqual(plan.differences.map(\.other), [QuoteDraft(text: "KNOWN by   words.")])
+    }
+
+    func testWhatIsDifferentInAFile() throws {
+        var here = quote("Words", author: "Ann", tags: ["life", "time"])
+        here.page = "12"
+        var there = quote("Words", id: here.id, author: " Anne ", tags: ["LIFE", "work"])
+        there.source = "A Book"
+        there.note = "For Bo"
+        let plan = Backup(tags: [], quotes: [there]).plan(for: [saved(here)])
+        XCTAssertEqual(plan.alreadySaved, 1)
+        let difference = try XCTUnwrap(plan.differences.first)
+        XCTAssertEqual(difference.id, here.id)
+        XCTAssertEqual(difference.missing, QuoteDraft(source: "A Book", note: "For Bo", tags: ["work"]))
+        XCTAssertEqual(difference.other, QuoteDraft(author: "Anne"))
+
+        // What only this phone has is nothing that an import leaves out.
+        XCTAssertEqual(Backup(tags: [], quotes: [quote("words!", tags: ["Time"])]).plan(for: [saved(here)]).differences.map(\.missing.tags), [[]])
+        XCTAssertEqual(Backup(tags: [], quotes: [quote("Words", tags: ["Time"])]).plan(for: [saved(here)]).differences, [])
+    }
+
+    /// It comes back as it was here, which can be less than the file has.
+    func testADeletedQuoteIsComparedToo() {
+        var there = quote("Words", author: "Ann")
+        let here = saved(there, isDeleted: true)
+        XCTAssertEqual(Backup(tags: [], quotes: [there]).plan(for: [here]).differences, [])
+        there.note = "For Bo"
+        // The second time it is no longer deleted.
+        let plan = Backup(tags: [], quotes: [there, there]).plan(for: [here])
+        XCTAssertEqual(plan.deleted, [there.id])
+        XCTAssertEqual(plan.alreadySaved, 1)
+        XCTAssertEqual(plan.differences.map(\.missing), [QuoteDraft(note: "For Bo"), QuoteDraft(note: "For Bo")])
+    }
+
+    /// The same words can be saved more than once, with other details each time.
+    func testRepeatedWordsAreComparedWithTheClosest() {
+        let ann = quote("Said twice", author: "Ann", tags: ["life"]), bea = quote("Said twice!", author: "Bea")
+        let library = [saved(ann), saved(bea)]
+        func differences(_ quote: Backup.Quote) -> [Difference] { Backup(tags: [], quotes: [quote]).plan(for: library).differences }
+        XCTAssertEqual(differences(quote("Said twice!", author: "Bea")), [], "One of them has all of it")
+        XCTAssertEqual(differences(quote("Said twice", author: "Ann", tags: ["life", "work"])).map(\.id), [ann.id])
+        XCTAssertEqual(differences(quote("Said twice!", author: "Bea", tags: ["work"])).map(\.id), [bea.id])
+        // The id says which one it was, even when the other is closer by now.
+        XCTAssertEqual(differences(quote("Said twice", id: bea.id, author: "Cleo")).map(\.id), [bea.id])
     }
 
     func testMarkdown() {

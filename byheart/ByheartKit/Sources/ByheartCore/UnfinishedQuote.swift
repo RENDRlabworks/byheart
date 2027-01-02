@@ -30,7 +30,7 @@ public struct UnfinishedQuote: Codable, Equatable, Identifiable, Sendable {
     public mutating func follow(_ saved: QuoteDraft) -> Bool {
         let (mine, before, now) = (draft.cleaned, original.cleaned, saved.cleaned)
         var fits = true
-        for part in [\QuoteDraft.text, \.author, \.source, \.page, \.note] {
+        for part in QuoteDraft.parts {
             if [before[keyPath: part], now[keyPath: part]].contains(mine[keyPath: part]) {
                 draft[keyPath: part] = now[keyPath: part]
             } else if before[keyPath: part] != now[keyPath: part] {

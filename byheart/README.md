@@ -20,6 +20,7 @@ The gear in the library toolbar opens Settings: theme, quote of the day, export 
 - **Notes** say why a quote matters to you. You can write one when you save from another app, too. They stay in your library, and never show in a picture or text you share, the daily notification or the widget. A JSON export has them, because it is there to bring everything back. A Markdown export has them only if you turn that on.
 - **Unfinished quotes** stay when you leave the app in the middle of one, also when you were editing. Open the form again to go on or to start fresh. What you left in the share sheet of another app waits at the top of the library.
 - **Recently Deleted** keeps a deleted quote for 30 days. Exports leave these out, and importing a file puts back any that are in it.
+- **Export and import:** a JSON file holds every quote, and Byheart can import it again. An import only adds what is missing and leaves your quotes as they are. When the file knows more about a quote than your library does, you see what, and one button fills in what is empty.
 - **Backup reminder:** builds without iCloud suggest an export once there are five quotes, and again after 30 days if anything in your library has changed since. Saving the file or sending it somewhere counts. Copying it does not, because the next thing you copy replaces it.
 - **Share** turns a quote into a picture in the colours of your theme and with its ribbon, square for messages and posts or tall for stories, or sends it as text. The size of the words follows the length of the quote, and its last line is in italics.
 - Press and hold a quote to copy, share, favorite, edit or delete it from the list.
@@ -63,13 +64,13 @@ Leave `format` alone. Raise it only for a change that older versions of the app 
 
 ## Export format
 
-JSON holds every quote and tag except what is in Recently Deleted, and is safe to import twice: quotes are matched by `id`, then by wording, and anything already saved is skipped. Only `text` is required, so a file written by hand works too:
+JSON holds every quote and tag except what is in Recently Deleted, and is safe to import twice: quotes are matched by `id`, then by wording, and nothing that is already saved changes. `Backup.plan` decides what an import does, and `Difference` has what the file says about a saved quote that the library does not. "Add missing details" fills empty fields and adds tags. It never replaces a word, and a favorite stays what it is on this phone. Only `text` is required, so a file written by hand works too:
 
 ```json
 { "quotes": [{ "text": "Simplify, simplify.", "author": "Thoreau", "tags": ["simplicity"], "favorite": true }] }
 ```
 
-Markdown is for reading elsewhere and cannot be imported.
+Stay at `version` 1 and add optional keys, because older builds ignore keys they do not know. Raise it only if an older build would do damage with the file. Markdown is for reading elsewhere and cannot be imported.
 
 ## Tests
 

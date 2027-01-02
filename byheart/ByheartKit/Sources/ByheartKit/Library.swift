@@ -215,35 +215,53 @@ public struct Library {
     public struct ImportResult: Equatable, Sendable {
         public let added: Int
         public let alreadySaved: Int
+        /// Quotes of which the file has more, or something else.
+        public var differences: [Difference] = []
     }
 
-    /// Adds what is missing and never changes or removes what is already saved.
+    /// Adds quotes that are missing and never changes or removes what is already saved.
     /// A quote that is in Recently Deleted counts as missing and is put back.
     public func restore(_ backup: Backup) throws -> ImportResult {
         try saving {
-            let saved = try context.fetch(Self.newestFirst)
-            let plan = backup.newQuotes(
-                existingIDs: Set(saved.map(\.uuid)),
-                existingKeys: Set(saved.map { TextFold.duplicateKey($0.text) })
-            )
+            let saved = try context.fetch(Self.descriptor())
+            let plan = backup.plan(for: saved.map { Backup.Saved(id: $0.uuid, draft: $0.draft, isDeleted: $0.dateDeleted != nil) })
+            let byID = Self.byID(saved)
+            for id in plan.deleted { byID[id]?.dateDeleted = nil }
             var shelf = TagShelf(try tags(), context)
             for tag in backup.tags where !TagName.clean(tag.name).isEmpty {
                 _ = shelf.tag(named: tag.name, colorHex: tag.color)
             }
-            let deleted = try Dictionary(context.fetch(Self.recentlyDeleted).map { ($0.uuid, $0) }, uniquingKeysWith: { first, _ in first })
-            for item in plan.added {
-                if let quote = deleted[item.id] {
-                    quote.dateDeleted = nil
-                    continue
-                }
+            for item in plan.new {
                 let quote = Quote(uuid: item.id, dateAdded: item.dateAdded)
                 context.insert(quote)
                 quote.isFavorite = item.favorite
-                let draft = QuoteDraft(text: item.text, author: item.author, source: item.source, page: item.page, note: item.note, tags: item.tags)
-                apply(draft.cleaned, to: quote, using: &shelf)
+                apply(item.draft.cleaned, to: quote, using: &shelf)
             }
-            return ImportResult(added: plan.added.count, alreadySaved: plan.alreadySaved)
+            return ImportResult(added: plan.new.count + plan.deleted.count, alreadySaved: plan.alreadySaved, differences: plan.differences)
         }
+    }
+
+    /// Fills what is empty and adds tags, and leaves everything else as it is. Returns what still differs.
+    public func addMissing(from differences: [Difference]) throws -> [Difference] {
+        try saving {
+            let byID = Self.byID(try context.fetch(Self.newestFirst))
+            var shelf = TagShelf(try tags(), context)
+            return differences.compactMap { found in
+                // Compared again, because the quote can have changed since.
+                guard let quote = byID[found.id], let now = Difference(id: found.id, saved: quote.draft, file: found.file) else { return nil }
+                if !now.missing.author.isEmpty { quote.author = now.missing.author }
+                if !now.missing.source.isEmpty { quote.source = now.missing.source }
+                if !now.missing.page.isEmpty { quote.page = now.missing.page }
+                if !now.missing.note.isEmpty { quote.note = now.missing.note }
+                if !now.missing.tags.isEmpty { quote.tags = (quote.tags ?? []) + now.missing.tags.map { shelf.tag(named: $0) } }
+                return Difference(id: found.id, saved: quote.draft, file: found.file)
+            }
+        }
+    }
+
+    /// Two phones can each import the same quote before they sync. Then one of the two will do.
+    private static func byID(_ quotes: [Quote]) -> [UUID: Quote] {
+        Dictionary(quotes.map { ($0.uuid, $0) }, uniquingKeysWith: { first, _ in first })
     }
 
     /// Writes to disk straight away, or puts everything back when that fails.

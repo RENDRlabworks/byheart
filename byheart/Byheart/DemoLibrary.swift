@@ -12,6 +12,7 @@ import SwiftUI
 /// turns down every notification. `-demo-full` acts as if the iPhone had no room left to open the library.
 /// `-demo-unfinished` starts with something left in every form: a new quote, two from the share sheet, and an edit
 /// of a quote that changed since. `-demo-resumed` starts with what the launch before left.
+/// `-demo-import` imports a file with one more quote and some other details, without opening Files to pick it.
 enum DemoLibrary {
     static var isRequested: Bool { !Set(["-demo", "-demo-empty"]).isDisjoint(with: arguments) }
     private static var arguments: [String] { ProcessInfo.processInfo.arguments }
@@ -51,6 +52,26 @@ enum DemoLibrary {
     /// The same at every launch, like the id of a real quote.
     private static func id(of index: Int) -> UUID {
         UUID(uuidString: "00000000-0000-4000-8000-" + String(format: "%012d", index))!
+    }
+
+    static var file: URL? {
+        guard arguments.contains("-demo-import") else { return nil }
+        var drafts = quotes
+        drafts[0].note = "Read this one every birthday."
+        drafts[0].tags.append("life")
+        drafts[3].page = "Chapter 30"
+        drafts[5].note = "For the reading group in May."
+        drafts[5].tags.append("travel")
+        drafts.append(QuoteDraft(text: "Simplify, simplify.", author: "Henry David Thoreau", source: "Walden", tags: ["simplicity"]))
+        let backup = Backup(tags: [], quotes: drafts.enumerated().map { index, draft in
+            Backup.Quote(
+                id: index < quotes.count ? id(of: quotes.count - 1 - index) : id(of: index), text: draft.text, author: draft.author,
+                source: draft.source, page: draft.page, note: draft.note, tags: draft.tags, dateAdded: daysAgo(index)
+            )
+        })
+        let file = URL.temporaryDirectory.appending(path: "Demo import.json")
+        try? backup.json().write(to: file)
+        return file
     }
 
     /// The demo has unfinished quotes of its own, so it never touches real ones.

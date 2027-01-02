@@ -18,38 +18,92 @@ struct TransferScreen: View {
     @State private var withNotes = false
     @State private var isPicking = false
     @State private var outcome: Outcome?
+    /// Goes up each time, so an outcome comes into view even when it is the same one again.
+    @State private var outcomes = 0
+    /// Between the last imported file and the quotes that were here already.
+    @State private var differences: [Difference] = []
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                switch outcome {
-                case .success(let message): Notice(.plain, symbol: "checkmark.circle") { Text(message) }
-                case .failure(let message): Notice(.danger, symbol: "exclamationmark.octagon") { Text(message) }
-                case nil: EmptyView()
+        ScrollViewReader { scroller in
+            ScrollView { sections.padding(16).id("sections") }
+                .onChange(of: outcomes) {
+                    withAnimation(.easeOut(duration: 0.15)) { scroller.scrollTo("sections", anchor: .top) }
                 }
-                section("Back up", place) {
-                    Button("Export JSON", action: exportJSON).buttonStyle(PrimerButtonStyle(fillsWidth: true)).disabled(quotes.isEmpty)
-                    small("This file holds every quote with its tags and private notes, and can be imported again. Recently Deleted is not in it.")
-                    small(status).accessibilityIdentifier("last-export")
-                }
-                section("Read elsewhere", "Markdown opens in many other apps. It cannot be imported again.") {
-                    Toggle(isOn: $withNotes) { Text("Include private notes").font(.geist(15)) }
-                        .frame(minHeight: 44)
-                        .accessibilityIdentifier("include-notes")
-                    Button("Export Markdown", action: exportMarkdown).buttonStyle(PrimerButtonStyle(fillsWidth: true)).disabled(quotes.isEmpty)
-                }
-                section("Import", "Pick a Byheart JSON file. Quotes you already have are skipped, and nothing is changed or removed.") {
-                    Button("Import JSON") { isPicking = true }
-                        .buttonStyle(PrimerButtonStyle(fillsWidth: true))
-                }
-            }
-            .padding(16)
         }
         .primerScreen()
         .navigationTitle("Export and import")
-        .fileImporter(isPresented: $isPicking, allowedContentTypes: [.json]) { result in
-            outcome = read(result)
-            if let outcome { announce(outcome) }
+        .fileImporter(isPresented: $isPicking, allowedContentTypes: [.json]) { show(read($0)) }
+    }
+
+    private var sections: some View {
+        VStack(alignment: .leading, spacing: 24) {
+            switch outcome {
+            case .success(let message): Notice(.plain, symbol: "checkmark.circle") { Text(message) }
+            case .failure(let message): Notice(.danger, symbol: "exclamationmark.octagon") { Text(message) }
+            case nil: EmptyView()
+            }
+            if !differences.isEmpty { comparison }
+            section("Back up", place) {
+                Button("Export JSON", action: exportJSON).buttonStyle(PrimerButtonStyle(fillsWidth: true)).disabled(quotes.isEmpty)
+                small("This file holds every quote with its tags and private notes, and can be imported again. Recently Deleted is not in it.")
+                small(status).accessibilityIdentifier("last-export")
+            }
+            section("Read elsewhere", "Markdown opens in many other apps. It cannot be imported again.") {
+                Toggle(isOn: $withNotes) { Text("Include private notes").font(.geist(15)) }
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("include-notes")
+                Button("Export Markdown", action: exportMarkdown).buttonStyle(PrimerButtonStyle(fillsWidth: true)).disabled(quotes.isEmpty)
+            }
+            section("Import", "Pick a Byheart JSON file. It adds the quotes you do not have, including ones you deleted. Nothing is changed or removed.") {
+                Button("Import JSON", action: pick).buttonStyle(PrimerButtonStyle(fillsWidth: true))
+            }
+        }
+    }
+
+    private var comparison: some View {
+        section("Details that differ", "The file has other details for these quotes. Yours were kept.") {
+            if differences.contains(where: \.hasMissing) {
+                Button("Add missing details", action: addMissing).buttonStyle(PrimerButtonStyle(fillsWidth: true))
+                small("This fills in what is empty here and adds tags. Nothing is replaced.").padding(.bottom, 4)
+            }
+            VStack(spacing: 0) {
+                Text(differences.count == 1 ? "1 quote" : "\(differences.count) quotes")
+                    .font(.geist(13, .semibold))
+                    .padding(.horizontal, 16)
+                    .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
+                    .background(palette.header)
+                LazyVStack(spacing: 0) {
+                    // By place, because a file can hold the same quote twice.
+                    ForEach(Array(differences.enumerated()), id: \.offset) { row($0.element) }
+                }
+            }
+            .primerBox()
+        }
+    }
+
+    private func row(_ difference: Difference) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(TextFold.singleLine(difference.saved.text)).font(.geist(15)).lineSpacing(3).lineLimit(3)
+            details("Missing here", difference.missing)
+            details("Different in the file", difference.other)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .overlay(alignment: .top) { Hairline() }
+    }
+
+    @ViewBuilder
+    private func details(_ title: String, _ draft: QuoteDraft) -> some View {
+        let lines = [
+            ("Quote", draft.text), ("Author", draft.author), ("Source", draft.source), ("Page", draft.page),
+            ("Note", draft.note), ("Tags", draft.tags.joined(separator: ", ")),
+        ].filter { !$0.1.isEmpty }
+        if !lines.isEmpty {
+            Text(title).font(.geist(13, .medium)).padding(.top, 2)
+            ForEach(lines, id: \.0) { name, value in
+                Text(verbatim: "\(name): \(value)").font(.geist(13)).lineSpacing(2).foregroundStyle(palette.textMuted).textSelection(.enabled)
+            }
         }
     }
 
@@ -106,11 +160,19 @@ struct TransferScreen: View {
             try contents(backup).write(to: file)
             ShareSheet.open(file) { onDone(backup.exportedAt, $0) }
         } catch {
-            outcome = .failure("The export could not be written. \(error.localizedDescription)")
+            show(.failure("The export could not be written. \(error.localizedDescription)"))
         }
     }
 
+    private func pick() {
+        #if DEBUG
+        if let file = DemoLibrary.file { return show(read(.success(file))) }
+        #endif
+        isPicking = true
+    }
+
     private func read(_ picked: Result<URL, Error>) -> Outcome {
+        differences = []
         do {
             let url = try picked.get()
             let isScoped = url.startAccessingSecurityScopedResource()
@@ -122,6 +184,7 @@ struct TransferScreen: View {
             } catch {
                 return .failure(SaveFailure.text("Nothing was imported.", error))
             }
+            differences = result.differences
             let added = switch result.added {
             case 0: "No new quotes."
             case 1: "Imported 1 quote."
@@ -132,14 +195,34 @@ struct TransferScreen: View {
             case 1: " 1 was already in your library."
             default: " \(result.alreadySaved) were already in your library."
             }
-            return .success(added + skipped)
+            return .success(added + skipped + differing(""))
         } catch {
             return .failure(error.localizedDescription)
         }
     }
 
-    private func announce(_ outcome: Outcome) {
-        switch outcome {
+    private func addMissing() {
+        do {
+            let count = differences.count(where: \.hasMissing)
+            differences = try Library(context).addMissing(from: differences)
+            show(.success("Added details to \(count == 1 ? "1 quote" : "\(count) quotes")." + differing("still ")))
+        } catch {
+            show(.failure(SaveFailure.text("No details were added.", error)))
+        }
+    }
+
+    private func differing(_ still: String) -> String {
+        switch differences.count {
+        case 0: ""
+        case 1: " 1 \(still)has other details in the file."
+        default: " \(differences.count) \(still)have other details in the file."
+        }
+    }
+
+    private func show(_ new: Outcome) {
+        outcome = new
+        outcomes += 1
+        switch new {
         case .success(let message), .failure(let message): AccessibilityNotification.Announcement(message).post()
         }
     }

@@ -32,7 +32,7 @@ final class RefusedSaveTests: XCTestCase {
     }
 
     private struct Row: Equatable {
-        let text, author: String
+        let text, author, source: String
         let tags: [String]
         let isFavorite, isDeleted: Bool
 
@@ -40,6 +40,7 @@ final class RefusedSaveTests: XCTestCase {
         init(_ quote: Quote) {
             text = quote.text
             author = quote.author
+            source = quote.source
             tags = quote.sortedTags.map { "\($0.name) \($0.colorHex)" }
             isFavorite = quote.isFavorite
             isDeleted = quote.dateDeleted != nil
@@ -153,6 +154,14 @@ final class RefusedSaveTests: XCTestCase {
             quotes: [Backup.Quote(id: UUID(), text: "Five", author: "", source: "", page: "", note: "", tags: ["calm", "life"], dateAdded: .now, favorite: true)]
         )
         try check { _ = try library.restore(backup) }
+    }
+
+    func testAddingWhatIsMissing() throws {
+        let quote = try quote("Two")
+        let file = QuoteDraft(text: "Two", author: "Bea", source: "A Book", tags: ["calm"])
+        let difference = try XCTUnwrap(Difference(id: quote.uuid, saved: quote.draft, file: file))
+        try check { _ = try library.addMissing(from: [difference]) }
+        XCTAssertEqual(quote.draft, QuoteDraft(text: "Two", author: "Ann", source: "A Book", tags: ["calm", "work"]))
     }
 
     /// One after the other, because what the first leaves behind could trip up the next.

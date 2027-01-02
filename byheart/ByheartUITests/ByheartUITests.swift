@@ -429,7 +429,7 @@ final class ByheartUITests: XCTestCase {
     }
 
     func testSayingWhatFailedOnOtherScreens() {
-        launch("-demo", "-demo-refusing")
+        launch("-demo", "-demo-refusing", "-demo-import")
         waitForCount("8 quotes")
         rows.firstMatch.tap()
         let bar = app.navigationBars.buttons
@@ -468,8 +468,21 @@ final class ByheartUITests: XCTestCase {
         tryAgain()
         XCTAssertTrue(app.staticTexts["Nothing here"].waitForExistence(timeout: 5))
         app.buttons["Back"].firstMatch.tap()
+
+        app.buttons["settings-Export and import"].tap()
+        app.buttons["Import JSON"].tap()
+        waitForProblem("Nothing was imported.")
+        app.buttons["Import JSON"].tap()
+        waitFor(Self.imported)
+        app.buttons["Add missing details"].tap()
+        waitForProblem("No details were added.")
+        sleep(1)
+        snap("failed-import")
+        app.buttons["Add missing details"].tap()
+        waitFor("Added details to 3 quotes. 1 still has other details in the file.")
         app.buttons["Back"].firstMatch.tap()
-        waitForCount("8 quotes")
+        app.buttons["Back"].firstMatch.tap()
+        waitForCount("9 quotes")
     }
 
     func testSayingWhatFailedWithTagsAndForms() {
@@ -730,6 +743,49 @@ final class ByheartUITests: XCTestCase {
         XCTAssertTrue(status.firstMatch.waitForExistence(timeout: 5))
         sleep(1)
         snap("backup-status")
+    }
+
+    private func openTransfer() {
+        openSettings()
+        scrollAndTap("settings-Export and import")
+        XCTAssertTrue(app.buttons["Import JSON"].waitForExistence(timeout: 5))
+    }
+
+    private func waitFor(_ text: String) {
+        XCTAssertTrue(app.staticTexts[text].firstMatch.waitForExistence(timeout: 10), "Expected \(text)")
+    }
+
+    private static let imported = "Imported 1 quote. 8 were already in your library. 3 have other details in the file."
+
+    func testImportingOtherDetails() {
+        launch("-demo", "-demo-import")
+        waitForCount("8 quotes")
+        openTransfer()
+        app.buttons["Import JSON"].tap()
+        waitFor(Self.imported)
+        for detail in ["Page: Chapter 30", "Note: For the reading group in May.", "Tags: travel", "Note: Read this one every birthday."] {
+            waitFor(detail)
+        }
+        sleep(1)
+        snap("import-1-differences")
+        app.buttons["Add missing details"].tap()
+        waitFor("Added details to 3 quotes. 1 still has other details in the file.")
+        XCTAssertFalse(app.buttons["Add missing details"].exists)
+        XCTAssertFalse(app.staticTexts["Page: Chapter 30"].exists)
+        waitFor("Note: Read this one every birthday.")
+        sleep(1)
+        snap("import-2-added")
+        app.buttons["Import JSON"].tap()
+        waitFor("No new quotes. 9 were already in your library. 1 has other details in the file.")
+
+        app.buttons["Back"].firstMatch.tap()
+        app.buttons["Back"].firstMatch.tap()
+        waitForCount("9 quotes")
+        row("no frigate").tap()
+        waitFor("For the reading group in May.")
+        app.buttons["Back"].firstMatch.tap()
+        row("short space of time").tap()
+        waitFor("Read this one every January.")
     }
 
     /// Goes through with it, because the system's sheet can exist without being on the screen.
@@ -1031,7 +1087,7 @@ final class ByheartUITests: XCTestCase {
     /// Run once per system appearance. The workflow sets the simulator and names the mode it expects.
     func testScreens() {
         let mode = ProcessInfo.processInfo.environment["APPEARANCE"] ?? "light"
-        launch("-demo")
+        launch("-demo", "-demo-import")
         waitForCount("8 quotes")
         XCTAssertEqual(isDark(XCUIScreen.main.screenshot()), mode == "dark", "The app does not follow the system")
         snap("\(mode)-1-list")
@@ -1075,6 +1131,10 @@ final class ByheartUITests: XCTestCase {
         app.buttons["settings-Export and import"].tap()
         XCTAssertTrue(app.buttons["Import JSON"].waitForExistence(timeout: 5))
         snap("\(mode)-8-transfer")
+        app.buttons["Import JSON"].tap()
+        waitFor(Self.imported)
+        sleep(1)
+        snap("\(mode)-8-import")
         app.buttons["Back"].firstMatch.tap()
         app.buttons["settings-Recently Deleted"].tap()
         waitForCount("1 deleted quote")
@@ -1158,7 +1218,7 @@ final class ByheartUITests: XCTestCase {
     }
 
     func testLargestText() {
-        app.launchArguments = ["-demo", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"]
+        app.launchArguments = Self.large + ["-demo"]
         app.launch()
         waitForCount("8 quotes")
         snap("large-1-list")
@@ -1208,5 +1268,27 @@ final class ByheartUITests: XCTestCase {
         openForm(with: app.buttons["Add quote"].firstMatch)
         sleep(1)
         snap("large-5-unfinished-form")
+
+        app.launchArguments = Self.large + ["-demo", "-demo-import"]
+        app.launch()
+        waitForCount("8 quotes")
+        openTransfer()
+        sleep(1)
+        snap("large-6-transfer")
+        scrollAndTap("Import JSON")
+        waitFor(Self.imported)
+        sleep(1)
+        snap("large-6-import")
+        scrollAndTap("Add missing details")
+        waitFor("Added details to 3 quotes. 1 still has other details in the file.")
+        sleep(1)
+        snap("large-6-added")
     }
+
+    private func scrollAndTap(_ button: String) {
+        for _ in 0..<5 where !app.buttons[button].isHittable { app.swipeUp() }
+        app.buttons[button].tap()
+    }
+
+    private static let large = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"]
 }

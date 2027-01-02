@@ -23,10 +23,10 @@ jobs:
         include:
           - part: app
             name: App
-            tests: -only-testing:ByheartUITests -skip-testing:ByheartUITests/ShareTests -skip-testing:ByheartUITests/WidgetTests
+            tests: -only-testing:ByheartUITests -skip-testing:ByheartUITests/ShareTests -skip-testing:ByheartUITests/WidgetTests -skip-testing:ByheartUITests/FilesTests
           - part: system
-            name: Library, Safari, widget and dark mode
-            tests: -only-testing:ByheartUITests/ShareTests -only-testing:ByheartUITests/WidgetTests
+            name: Library, Safari, Files, widget and dark mode
+            tests: -only-testing:ByheartUITests/ShareTests -only-testing:ByheartUITests/WidgetTests -only-testing:ByheartUITests/FilesTests
     defaults:
       run:
         working-directory: byheart

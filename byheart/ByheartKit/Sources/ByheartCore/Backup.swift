@@ -40,6 +40,10 @@ public struct Backup: Codable, Equatable, Sendable {
             self.favorite = favorite
         }
 
+        public var draft: QuoteDraft {
+            QuoteDraft(text: text, author: author, source: source, page: page, note: note, tags: tags)
+        }
+
         /// Only `text` is required, so a file written by hand or another tool still imports.
         public init(from decoder: Decoder) throws {
             let values = try decoder.container(keyedBy: CodingKeys.self)
@@ -125,21 +129,60 @@ public struct Backup: Codable, Equatable, Sendable {
         }
     }
 
-    /// Splits the file into quotes to add and quotes the library already has.
-    /// Matching is by id first, then by wording. Repeats inside the file itself are kept,
+    /// A quote as the library has it.
+    public struct Saved: Sendable {
+        let id: UUID
+        let draft: QuoteDraft
+        let isDeleted: Bool
+
+        public init(id: UUID, draft: QuoteDraft, isDeleted: Bool = false) {
+            self.id = id
+            self.draft = draft
+            self.isDeleted = isDeleted
+        }
+    }
+
+    /// What an import does with every quote in the file.
+    public struct Plan: Equatable, Sendable {
+        /// Not in the library.
+        public internal(set) var new: [Quote] = []
+        /// In Recently Deleted, so they only have to be put back.
+        public internal(set) var deleted: [UUID] = []
+        public internal(set) var alreadySaved = 0
+        /// Saved or put back quotes that lack something the file has.
+        public internal(set) var differences: [Difference] = []
+    }
+
+    /// Matching is by id or by wording. Repeats inside the file itself are kept,
     /// because saving the same words twice on purpose is allowed.
-    public func newQuotes(existingIDs: Set<UUID>, existingKeys: Set<String>) -> (added: [Quote], alreadySaved: Int) {
-        var seen = existingIDs
-        var added: [Quote] = []
-        var alreadySaved = 0
-        for quote in quotes where !quote.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            if existingKeys.contains(TextFold.duplicateKey(quote.text)) || !seen.insert(quote.id).inserted {
-                alreadySaved += 1
+    public func plan(for library: [Saved]) -> Plan {
+        var plan = Plan()
+        let byWords = Dictionary(grouping: library.filter { !$0.isDeleted }) { TextFold.duplicateKey($0.draft.text) }
+        var byID = Dictionary(library.map { ($0.id, $0) }, uniquingKeysWith: { $0.isDeleted ? $1 : $0 })
+        for quote in quotes {
+            let draft = quote.draft
+            guard draft.isSavable else { continue }
+            let same = byID[quote.id]
+            var matches = byWords[TextFold.duplicateKey(quote.text), default: []]
+            if let same, !same.isDeleted { matches.insert(same, at: 0) }
+            if !matches.isEmpty {
+                plan.alreadySaved += 1
+            } else if let same {
+                plan.deleted.append(same.id)
+                matches = [same]
+                byID[same.id] = Saved(id: same.id, draft: same.draft)
             } else {
-                added.append(quote)
+                plan.new.append(quote)
+                byID[quote.id] = Saved(id: quote.id, draft: draft)
+            }
+            let found = matches.compactMap { Difference(id: $0.id, saved: $0.draft, file: draft) }
+            // The same words can be saved more than once. When one of them has it all, nothing is missing.
+            guard found.count == matches.count else { continue }
+            if let difference = found.first(where: { $0.id == quote.id }) ?? found.min(by: { $0.count < $1.count }) {
+                plan.differences.append(difference)
             }
         }
-        return (added, alreadySaved)
+        return plan
     }
 }
 

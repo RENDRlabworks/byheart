@@ -177,6 +177,7 @@ final class FormatTests: XCTestCase {
 
         let container = try ByheartStore.open(.inMemory), library = Library(container.mainContext)
         XCTAssertEqual(try library.restore(file), .init(added: samples.count, alreadySaved: 0), name, line: line)
+        XCTAssertEqual(try library.restore(file), .init(added: 0, alreadySaved: samples.count), name, line: line)
         XCTAssertEqual(try library.backup().quotes, file.quotes, name, line: line)
         XCTAssertEqual(try library.backup().tags, file.tags, name, line: line)
     }

@@ -128,7 +128,9 @@ final class LibraryTests: XCTestCase {
         let file = try library.backup()
         try library.update(quote, with: QuoteDraft(text: "Edited here", tags: ["a"]))
         try library.update(tags[0], name: "a", colorHex: "d73a4a")
-        XCTAssertEqual(try library.restore(file), .init(added: 0, alreadySaved: 1))
+        let result = try library.restore(file)
+        XCTAssertEqual([result.added, result.alreadySaved], [0, 1])
+        XCTAssertEqual(result.differences.map(\.other), [QuoteDraft(text: "Original")])
         XCTAssertEqual(quotes.map(\.text), ["Edited here"])
         XCTAssertEqual(tags.map(\.colorHex), ["d73a4a"])
     }

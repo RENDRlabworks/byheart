@@ -18,6 +18,9 @@ public struct QuoteDraft: Codable, Equatable, Sendable {
         self.tags = tags
     }
 
+    /// Everything but the tags.
+    static var parts: [WritableKeyPath<QuoteDraft, String>] { [\.text, \.author, \.source, \.page, \.note] }
+
     public var isSavable: Bool { !cleaned.text.isEmpty }
 
     /// Ready to store: outer space trimmed, single line fields kept on one line, tags deduplicated.
