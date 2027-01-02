@@ -142,6 +142,8 @@ struct SettingsScreen: View {
                     .labelsHidden()
                     .padding(.horizontal, 8)
                     .presentationCompactAdaptation(.popover)
+                    // Else the switches behind it shine through the glass of newer iOS versions.
+                    .presentationBackground { palette.surface.overlay(palette.header) }
             }
     }
 
