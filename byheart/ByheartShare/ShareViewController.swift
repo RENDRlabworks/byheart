@@ -15,11 +15,40 @@ final class ShareViewController: UIViewController {
         if let scheme = palette.scheme {
             overrideUserInterfaceStyle = scheme == .dark ? .dark : .light
         }
+        probe()
         let items = extensionContext?.inputItems.compactMap { $0 as? NSExtensionItem } ?? []
         Task {
             let draft = await SharedItems.draft(from: items)
             show(draft, palette: palette)
         }
+    }
+
+    private func probe() {
+        let variant = ByheartTheme.defaults.integer(forKey: "probe-modal")
+        NSLog("PROBE loaded, variant \(variant)")
+        if variant == 1 { isModalInPresentation = true }
+        for name in [Notification.Name.NSExtensionHostWillResignActive, .NSExtensionHostDidBecomeActive, .NSExtensionHostDidEnterBackground, .NSExtensionHostWillEnterForeground] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { note in
+                NSLog("PROBE host \(note.name.rawValue) main thread \(Thread.isMainThread)")
+            }
+        }
+        Task {
+            for second in 0..<60 {
+                if variant == 2, second == 5 { isModalInPresentation = true }
+                if second % 3 == 0 { NSLog("PROBE \(second) s, modal self \(isModalInPresentation) child \(children.first?.isModalInPresentation ?? false)") }
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        NSLog("PROBE will disappear")
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        NSLog("PROBE did disappear")
     }
 
     private func show(_ draft: QuoteDraft, palette: ThemePalette) {

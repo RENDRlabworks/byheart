@@ -80,6 +80,45 @@ final class ShareTests: XCTestCase {
         XCTAssertFalse(notice.exists)
     }
 
+    func testProbe0Untouched() { probe("0", note: nil) }
+    func testProbe0Changed() { probe("0", note: "Half a thou") }
+    func testProbe1Untouched() { probe("1", note: nil) }
+    func testProbe2Changed() { probe("2", note: "Half a thou") }
+
+    private func probe(_ variant: String, note: String?) {
+        app.terminate()
+        app.launchArguments = ["-probe-modal", variant]
+        app.launch()
+        XCTAssertTrue(app.buttons["Add quote"].firstMatch.waitForExistence(timeout: 20))
+        safari.activate()
+        select(paragraph: "Este dominio")
+        let name = "probe\(variant)-\(note == nil ? "untouched" : "changed")"
+        sharePage(name)
+        _ = openForm(name)
+        sleep(6)
+        if let note { write(note) }
+        for height in [0.5, 0.05] {
+            guard box("quote").exists else { break }
+            print("PROBE-RESULT \(name) bar \(safari.navigationBars["Add quote"].firstMatch.frame)")
+            safari.navigationBars["Add quote"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: height))
+                .press(forDuration: 0.05, thenDragTo: safari.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)))
+            sleep(3)
+            record("\(name)-6-swiped-\(height)")
+            print("PROBE-RESULT \(name) from \(height): form is \(box("quote").exists ? "still open" : "closed")")
+        }
+        XCUIDevice.shared.press(.home)
+        sleep(3)
+        safari.terminate()
+        app.activate()
+        print("PROBE-RESULT \(name) notice \(notice.waitForExistence(timeout: 5))")
+        record("\(name)-7-app")
+        if notice.exists {
+            app.buttons["Discard"].tap()
+            app.buttons["confirm"].tap()
+            sleep(1)
+        }
+    }
+
     private var notice: XCUIElement { app.staticTexts["You have an unfinished quote from another app"] }
 
     private func finishInTheApp(_ name: String, words: String) {
