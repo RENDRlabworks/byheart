@@ -26,6 +26,7 @@ struct QuoteListScreen: View {
     let today: UUID?
     /// Today's quote, when it comes from the collection.
     let new: CatalogQuote?
+    let unfinished: UnfinishedNotice?
     let act: (QuoteAction, Quote) -> Void
     let actOnNew: (NewQuoteAction, CatalogQuote) -> Void
     let add: () -> Void
@@ -51,6 +52,7 @@ struct QuoteListScreen: View {
             tags: tags.map { TagEntry($0, count: counts[$0.uuid, default: 0]) }.sorted { ($1.count, $0.name) < ($0.count, $1.name) },
             today: showsDaily ? today : nil,
             new: showsDaily ? new : nil,
+            unfinished: unfinished,
             backup: isBackupDue ? BackupNotice(lastExport: Date(stamp: lastExport), export: export) { snoozed = Date.now.timeIntervalSince1970 } : nil,
             act: { action, id in
                 if let quote = quotes.first(where: { $0.uuid == id }) { act(action, quote) }
@@ -127,6 +129,7 @@ private struct QuoteBrowser: View {
     let tags: [TagEntry]
     let today: UUID?
     let new: CatalogQuote?
+    let unfinished: UnfinishedNotice?
     let backup: BackupNotice?
     let act: (QuoteAction, UUID) -> Void
     let actOnNew: (NewQuoteAction) -> Void
@@ -163,6 +166,7 @@ private struct QuoteBrowser: View {
                 Group {
                     if entries.isEmpty {
                         VStack(spacing: 16) {
+                            unfinished
                             dailyCard
                             welcome
                         }
@@ -188,7 +192,8 @@ private struct QuoteBrowser: View {
     private func library(_ results: [QuoteEntry], query: SearchQuery, isFiltered: Bool) -> some View {
         VStack(spacing: 16) {
             if !isFiltered {
-                backup
+                // One at a time. The export can wait until this quote is in it.
+                if let unfinished { unfinished } else { backup }
                 dailyCard
             }
             VStack(spacing: 0) {
@@ -407,9 +412,29 @@ struct BackupNotice: View {
             } else {
                 Text("They are only on this iPhone, and you have not exported them yet.")
             }
-            HStack(spacing: 8) {
+            FlowLayout(spacing: 8) {
                 Button("Export", action: export).buttonStyle(PrimerButtonStyle())
                 Button("Not now", action: later).buttonStyle(PrimerButtonStyle())
+            }
+        }
+    }
+}
+
+/// For a quote that was left in the share sheet before it was saved.
+struct UnfinishedNotice: View {
+    @Environment(\.byheartPalette) private var palette
+    let quote: UnfinishedQuote
+    let resume: () -> Void
+    let discard: () -> Void
+
+    var body: some View {
+        let words = TextFold.singleLine(quote.draft.text)
+        Notice(.plain, symbol: "clock.arrow.circlepath") {
+            Text("You have an unfinished quote from another app").font(.geist(14, .semibold))
+            if !words.isEmpty { Text(words).lineLimit(2).foregroundStyle(palette.textMuted) }
+            FlowLayout(spacing: 8) {
+                Button("Continue", action: resume).buttonStyle(PrimerButtonStyle())
+                Button("Discard", action: discard).buttonStyle(PrimerButtonStyle())
             }
         }
     }

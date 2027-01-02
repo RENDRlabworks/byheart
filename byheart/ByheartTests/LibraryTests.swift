@@ -158,6 +158,70 @@ final class LibraryTests: XCTestCase {
         XCTAssertEqual(try app.mainContext.fetchCount(FetchDescriptor<Tag>()), 2)
     }
 
+    // MARK: Unfinished quotes
+
+    /// For the time of one test.
+    private func drafts() -> DraftStore {
+        let drafts = DraftStore(folder: .temporaryDirectory.appending(path: "LibraryTests-\(UUID())", directoryHint: .isDirectory))
+        addTeardownBlock { drafts.forgetAll() }
+        return drafts
+    }
+
+    func testErasingAQuoteForgetsItsUnfinishedEdit() throws {
+        let drafts = drafts()
+        let quotes = try ["Old", "Recent", "Kept"].map { try add($0) }
+        for quote in quotes {
+            var edit = UnfinishedQuote(id: quote.uuid, from: quote.draft)
+            edit.draft.note = "Half a no"
+            try drafts.keep(edit, in: .edit(quote.uuid))
+        }
+        let ids = quotes.map(\.uuid)
+        func isThere() -> [Bool] { ids.map { drafts.quote(in: .edit($0)) != nil } }
+        try library.delete(quotes[0], now: .now.addingTimeInterval(-31 * 86_400))
+        try library.delete(quotes[1])
+        XCTAssertEqual(isThere(), [true, true, true], "It can still be put back")
+
+        Library.save = { _ in throw CocoaError(.fileWriteUnknown) }
+        defer { Library.save = { try $0.save() } }
+        XCTAssertThrowsError(try library.emptyTrash(onlyExpired: false, drafts: drafts))
+        XCTAssertEqual(isThere(), [true, true, true], "Nothing was erased")
+        Library.save = { try $0.save() }
+
+        try library.emptyTrash(onlyExpired: true, drafts: drafts)
+        XCTAssertEqual(isThere(), [false, true, true])
+        try library.emptyTrash(onlyExpired: false, drafts: drafts)
+        XCTAssertEqual(isThere(), [false, false, true])
+    }
+
+    /// iOS can close the share sheet right after it saved, before it could forget what was typed.
+    func testAQuoteLeftInTheShareSheetIsOnlySavedOnce() throws {
+        let drafts = drafts()
+        XCTAssertNil(library.leftInShareSheet(drafts))
+        let left = (1...2).map { number in
+            var quote = UnfinishedQuote(from: QuoteDraft(text: "Number \(number)"))
+            quote.draft.note = "Half a no"
+            return quote
+        }
+        for (index, quote) in left.enumerated() {
+            try drafts.keep(quote, in: .share(quote.id), now: Date(timeIntervalSince1970: Double(index)))
+        }
+        XCTAssertEqual(library.leftInShareSheet(drafts), left[1], "The latest comes first")
+        try library.add(left[1].entry, id: left[1].id)
+        XCTAssertEqual(library.leftInShareSheet(drafts), left[0])
+        XCTAssertNil(drafts.quote(in: .share(left[1].id)))
+        try library.delete(library.add(left[0].entry, id: left[0].id))
+        XCTAssertNil(library.leftInShareSheet(drafts), "It was saved, and then deleted on purpose")
+    }
+
+    /// The form can still be open in the share sheet after the app saved what was typed there.
+    func testTheSameFormIsADuplicateInOtherWordsToo() throws {
+        let saved = try add("One")
+        XCTAssertNil(try library.duplicate(of: "One and a half"))
+        XCTAssertEqual(try library.duplicate(of: "One and a half", id: saved.uuid), saved)
+        try library.delete(saved)
+        XCTAssertNil(try library.duplicate(of: "One and a half", id: saved.uuid))
+    }
+
     func testFontsShipWithThePackage() {
         Geist.register()
         for face in Geist.allCases { XCTAssertEqual(UIFont(name: face.rawValue, size: 12)?.fontName, face.rawValue) }

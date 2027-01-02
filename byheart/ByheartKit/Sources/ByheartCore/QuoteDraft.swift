@@ -1,7 +1,7 @@
 import Foundation
 
 /// The contents of a quote while it is being written, shared or copied.
-public struct QuoteDraft: Equatable, Sendable {
+public struct QuoteDraft: Codable, Equatable, Sendable {
     public var text: String
     public var author: String
     public var source: String

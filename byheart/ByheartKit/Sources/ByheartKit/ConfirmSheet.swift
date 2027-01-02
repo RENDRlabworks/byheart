@@ -1,18 +1,26 @@
-import ByheartKit
 import SwiftUI
 
 /// A short "are you sure" sheet. Used in place of the system alert, which cannot show Geist.
-struct ConfirmSheet: View {
+public struct ConfirmSheet: View {
     @Environment(\.byheartPalette) private var palette
-    let title: String
-    let message: String
-    let action: String
-    let onConfirm: () -> Void
+    private let title: String
+    private let message: String
+    private let action: String
+    private let refusal: String
+    private let onConfirm: () -> Void
 
     @Environment(\.dismiss) private var dismiss
     @State private var height: CGFloat = 220
 
-    var body: some View {
+    public init(title: String, message: String, action: String, refusal: String = "Cancel", onConfirm: @escaping () -> Void) {
+        self.title = title
+        self.message = message
+        self.action = action
+        self.refusal = refusal
+        self.onConfirm = onConfirm
+    }
+
+    public var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(title).font(.geist(17, .semibold))
@@ -25,7 +33,7 @@ struct ConfirmSheet: View {
                 }
                 .buttonStyle(PrimerButtonStyle(.dangerPrimary, fillsWidth: true))
                 .accessibilityIdentifier("confirm")
-                Button("Cancel") { dismiss() }.buttonStyle(PrimerButtonStyle(fillsWidth: true))
+                Button(refusal) { dismiss() }.buttonStyle(PrimerButtonStyle(fillsWidth: true))
             }
         }
         .fixedSize(horizontal: false, vertical: true)

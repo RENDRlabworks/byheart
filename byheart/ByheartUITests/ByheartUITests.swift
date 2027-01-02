@@ -72,11 +72,180 @@ final class ByheartUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["You already saved this quote"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
         snap("duplicate")
-        app.buttons["view-duplicate"].tap()
+        app.buttons["view-saved"].tap()
         XCTAssertTrue(app.staticTexts["Simplify, simplify."].waitForExistence(timeout: 5))
         app.buttons["Back"].firstMatch.tap()
         app.buttons["Save anyway"].tap()
         waitForCount("2 quotes")
+    }
+
+    // MARK: Unfinished quotes
+
+    private func openForm(with button: XCUIElement) {
+        button.tap()
+        XCTAssertTrue(app.buttons["save"].waitForExistence(timeout: 5), "The form did not open")
+    }
+
+    private func waitForFormToClose(_ problem: String = "The form did not close") {
+        XCTAssertTrue(app.buttons["save"].waitForNonExistence(timeout: 10), problem)
+    }
+
+    private func check(_ name: String, says text: String, line: UInt = #line) {
+        XCTAssertEqual(field(name).value as? String, text, line: line)
+    }
+
+    private func confirm(_ question: String, snapshot: String? = nil) {
+        XCTAssertTrue(app.staticTexts[question].waitForExistence(timeout: 5))
+        if let snapshot {
+            sleep(1)
+            snap(snapshot)
+        }
+        app.buttons["confirm"].tap()
+        XCTAssertTrue(app.buttons["confirm"].waitForNonExistence(timeout: 5))
+    }
+
+    func testAnUnfinishedQuoteIsStillThere() {
+        launch("-demo-empty")
+        let add = app.buttons["Add quote"].firstMatch, cancel = app.buttons["Cancel"], save = app.buttons["save"]
+        let notice = app.staticTexts["You had not saved this quote yet, so it is still here."]
+        openForm(with: add)
+        cancel.tap()
+        waitForFormToClose("An untouched form asked something")
+        openForm(with: add)
+        write("The cure for anything is salt wat", in: "quote-input")
+        write("Dinesen", in: "author-input")
+        write("sea,cal", in: "tag-input")
+        // It is kept half a second after the last letter.
+        sleep(1)
+        app.terminate()
+
+        launch("-demo-empty", "-demo-resumed")
+        openForm(with: add)
+        XCTAssertTrue(notice.waitForExistence(timeout: 5))
+        sleep(1)
+        snap("unfinished-new")
+        check("quote-input", says: "The cure for anything is salt wat")
+        check("author-input", says: "Dinesen")
+        check("tag-input", says: "cal")
+        XCTAssertTrue(app.buttons["Remove tag sea"].exists)
+        // Nothing new to lose, so nothing to ask, and it stays for the next time.
+        cancel.tap()
+        waitForFormToClose("It asked about what it keeps anyway")
+        openForm(with: add)
+        XCTAssertTrue(notice.waitForExistence(timeout: 5))
+        write("For the beach", in: "note-input")
+        cancel.tap()
+        XCTAssertTrue(app.staticTexts["Discard this quote?"].waitForExistence(timeout: 5))
+        sleep(1)
+        snap("unfinished-discard")
+        app.buttons["Keep editing"].tap()
+        XCTAssertTrue(app.buttons["Keep editing"].waitForNonExistence(timeout: 5))
+        check("note-input", says: "For the beach")
+        save.tap()
+        waitForCount("1 quote")
+        for words in ["salt wat", "Dinesen", "sea", "cal"] { XCTAssertTrue(rows.firstMatch.label.contains(words), words) }
+
+        waitForFormToClose()
+        openForm(with: add)
+        XCTAssertFalse(save.isEnabled, "The saved quote was still in the form")
+        write("Not worth keep", in: "quote-input")
+        sleep(1)
+        cancel.tap()
+        confirm("Discard this quote?")
+        waitForFormToClose()
+        openForm(with: add)
+        XCTAssertFalse(save.isEnabled, "The discarded quote was still in the form")
+        XCTAssertFalse(notice.exists)
+    }
+
+    func testAnUnfinishedEditIsStillThere() {
+        launch("-demo")
+        waitForCount("8 quotes")
+        rows.firstMatch.tap()
+        let edit = app.buttons["Edit"]
+        openForm(with: edit)
+        app.buttons["Remove tag stoicism"].tap()
+        write("patie", in: "tag-input")
+        sleep(1)
+        app.terminate()
+
+        launch("-demo", "-demo-resumed")
+        waitForCount("8 quotes")
+        // The other way into the same form.
+        hold("It is not that we have")
+        openForm(with: edit)
+        XCTAssertTrue(app.staticTexts["You had not saved these changes yet, so they are still here."].waitForExistence(timeout: 5))
+        sleep(1)
+        snap("unfinished-edit")
+        check("tag-input", says: "patie")
+        XCTAssertFalse(app.buttons["Remove tag stoicism"].exists)
+        app.buttons["save"].tap()
+        waitForFormToClose()
+        let tags = NSPredicate(format: "label CONTAINS 'patie' AND NOT (label CONTAINS 'stoicism')")
+        wait(for: [expectation(for: tags, evaluatedWith: rows.firstMatch)], timeout: 5)
+        // Nothing is left to finish, and another quote never had anything.
+        for text in ["It is not that we have", "The mind converts"] {
+            hold(text)
+            openForm(with: edit)
+            XCTAssertFalse(app.buttons["Discard changes"].exists)
+            app.buttons["Cancel"].tap()
+            waitForFormToClose("An untouched form asked something")
+        }
+    }
+
+    func testFinishingAndDiscardingWhatWasLeft() {
+        launch("-demo", "-demo-unfinished")
+        let notice = app.staticTexts["You have an unfinished quote from another app"], cancel = app.buttons["Cancel"]
+        XCTAssertTrue(notice.waitForExistence(timeout: 10))
+        snap("unfinished-notice")
+        openForm(with: app.buttons["Continue"])
+        check("author-input", says: "Oscar Wilde")
+        check("note-input", says: "Read this to Claire before")
+        sleep(1)
+        snap("unfinished-continue")
+        cancel.tap()
+        waitForFormToClose("It asked about what it keeps anyway")
+        openForm(with: app.buttons["Continue"])
+        app.buttons["save"].tap()
+        waitForCount("9 quotes")
+        waitForFormToClose()
+        XCTAssertTrue(row("looking at the stars").exists)
+        // The one before it had to wait.
+        XCTAssertTrue(app.staticTexts["I can resist everything except temptation."].waitForExistence(timeout: 5))
+        app.buttons["Discard"].tap()
+        confirm("Discard this quote?")
+        XCTAssertTrue(notice.waitForNonExistence(timeout: 5))
+        waitForCount("9 quotes")
+
+        openForm(with: app.buttons["Add quote"].firstMatch)
+        let fresh = app.buttons["Start fresh"]
+        XCTAssertTrue(fresh.waitForExistence(timeout: 5))
+        check("quote-input", says: "There is no charm equal to tenderness of")
+        fresh.tap()
+        confirm("Discard this quote?")
+        XCTAssertTrue(fresh.waitForNonExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["save"].isEnabled)
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "A fresh form should be ready for typing")
+        cancel.tap()
+        waitForFormToClose("A fresh form asked something")
+
+        row("It is not that we have").tap()
+        openForm(with: app.buttons["Edit"])
+        XCTAssertTrue(app.staticTexts["The saved quote has changed too"].waitForExistence(timeout: 5))
+        check("note-input", says: "Read this one every birthday.")
+        sleep(1)
+        snap("unfinished-clash")
+        app.buttons["view-saved"].tap()
+        XCTAssertTrue(app.navigationBars["Saved quote"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Read this one every January."].exists)
+        app.buttons["Back"].firstMatch.tap()
+        let discard = app.buttons["Discard changes"]
+        discard.tap()
+        confirm("Discard your changes?", snapshot: "unfinished-discard-edit")
+        XCTAssertTrue(discard.waitForNonExistence(timeout: 5))
+        check("note-input", says: "Read this one every January.")
+        cancel.tap()
+        waitForFormToClose("An untouched form asked something")
     }
 
     func testChoosingAndRestoringTheme() {
@@ -931,6 +1100,15 @@ final class ByheartUITests: XCTestCase {
         let advice = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Free up some space'")).firstMatch
         XCTAssertTrue(advice.waitForExistence(timeout: 10))
         snap("\(mode)-17-full")
+
+        launch("-demo", "-demo-unfinished")
+        XCTAssertTrue(app.buttons["Continue"].waitForExistence(timeout: 10))
+        snap("\(mode)-18-unfinished-list")
+        openForm(with: app.buttons["Add quote"].firstMatch)
+        sleep(1)
+        snap("\(mode)-19-unfinished-form")
+        app.buttons["Start fresh"].tap()
+        confirm("Discard this quote?", snapshot: "\(mode)-20-discard")
     }
 
     /// Changes the favorite until that is turned down, which is the first time or right after one that works.
@@ -984,6 +1162,7 @@ final class ByheartUITests: XCTestCase {
         snap("large-1-form")
         XCTAssertLessThan(field("quote-input").frame.maxY + 4, app.keyboardTop, "The keyboard covers the words being typed")
         app.buttons["Cancel"].tap()
+        confirm("Discard this quote?", snapshot: "large-1-discard")
         waitForCount("8 quotes")
         // At this size the quote of the day can push the list off the screen.
         if !rows.firstMatch.isHittable { app.swipeUp() }
@@ -1003,5 +1182,15 @@ final class ByheartUITests: XCTestCase {
         openQuoteAndFailToChangeIt(works: 0)
         snap("large-4-failed")
         XCTAssertTrue(app.buttons["Try again"].isHittable)
+
+        app.launchArguments.append("-demo-unfinished")
+        app.launch()
+        XCTAssertTrue(app.buttons["Continue"].waitForExistence(timeout: 10))
+        snap("large-5-unfinished-list")
+        XCTAssertTrue(app.buttons["Discard"].isHittable)
+        XCTAssertEqual(app.buttons["Continue"].frame.height, app.buttons["Discard"].frame.height, accuracy: 1, "A button breaks its word in two")
+        openForm(with: app.buttons["Add quote"].firstMatch)
+        sleep(1)
+        snap("large-5-unfinished-form")
     }
 }

@@ -9,6 +9,8 @@ import SwiftUI
 /// `-demo-long` for a ninth quote that is too long for a square picture, and `-demo-refusing` to have
 /// every other save turned down, so each change fails once and works when it is tried again. That also
 /// turns down every notification. `-demo-full` acts as if the iPhone had no room left to open the library.
+/// `-demo-unfinished` starts with something left in every form: a new quote, two from the share sheet, and an edit
+/// of a quote that changed since. `-demo-resumed` starts with what the launch before left.
 enum DemoLibrary {
     static var isRequested: Bool { !Set(["-demo", "-demo-empty"]).isDisjoint(with: arguments) }
     private static var arguments: [String] { ProcessInfo.processInfo.arguments }
@@ -17,12 +19,13 @@ enum DemoLibrary {
     static func open() throws -> ModelContainer {
         let container = try arguments.contains("-demo-refusing") ? onDisk() : ByheartStore.open(.inMemory)
         resetSettings()
+        try resetDrafts()
         if arguments.contains("-demo-full") { throw CocoaError(.fileWriteOutOfSpace) }
         guard arguments.contains("-demo") else { return container }
         let library = Library(container.mainContext)
         let quotes = (arguments.contains("-demo-long") ? [long] : []) + Self.quotes
         for (index, draft) in quotes.reversed().enumerated() {
-            let quote = try library.add(draft)
+            let quote = try library.add(draft, id: id(of: index))
             quote.dateAdded = Date(timeIntervalSinceNow: Double(index - quotes.count) * 86_400)
             quote.isFavorite = ["Seneca", "William Morris"].contains(quote.author) && !quote.source.hasPrefix("Letters")
             if quote.author == "William Morris", !arguments.contains("-demo-new") { show(quote.uuid) }
@@ -40,6 +43,39 @@ enum DemoLibrary {
     }
 
     @MainActor private static var isRefusing = false
+
+    /// The same at every launch, like the id of a real quote.
+    private static func id(of index: Int) -> UUID {
+        UUID(uuidString: "00000000-0000-4000-8000-" + String(format: "%012d", index))!
+    }
+
+    /// The demo has unfinished quotes of its own, so it never touches real ones.
+    @MainActor
+    private static func resetDrafts() throws {
+        let drafts = DraftStore(folder: .temporaryDirectory.appending(path: "Demo drafts", directoryHint: .isDirectory))
+        DraftStore.shared = drafts
+        if !arguments.contains("-demo-resumed") { drafts.forgetAll() }
+        guard arguments.contains("-demo-unfinished") else { return }
+
+        var new = UnfinishedQuote()
+        new.draft = QuoteDraft(text: "There is no charm equal to tenderness of", author: "Jane Austen", source: "Emma", tags: ["life"])
+        new.typedTag = "kin"
+        try drafts.keep(new, in: .new)
+
+        let sent = ["I can resist everything except temptation.", "We are all in the gutter, but some of us are looking at the stars."]
+        for (index, text) in sent.enumerated() {
+            var shared = UnfinishedQuote(from: QuoteDraft(text: text, source: "Lady Windermere\u{2019}s Fan"))
+            shared.draft.author = "Oscar Wilde"
+            shared.draft.note = "Read this to Claire before"
+            try drafts.keep(shared, in: .share(shared.id), now: Date(timeIntervalSince1970: Double(index)))
+        }
+
+        var before = quotes[0]
+        before.note = "Read this one every year."
+        var edit = UnfinishedQuote(id: id(of: quotes.count - 1), from: before)
+        edit.draft.note = "Read this one every birthday."
+        try drafts.keep(edit, in: .edit(edit.id))
+    }
 
     /// A save in memory cannot be made to fail.
     private static func onDisk() throws -> ModelContainer {

@@ -13,9 +13,20 @@ concurrency:
 
 jobs:
   test:
-    name: Build and test
+    name: ${{ matrix.name }}
     runs-on: macos-26
     timeout-minutes: 60
+    # One Mac would need most of an hour. App tests that are not named here run in the first part.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: app
+            name: App
+            tests: -only-testing:ByheartUITests -skip-testing:ByheartUITests/ShareTests -skip-testing:ByheartUITests/WidgetTests
+          - part: system
+            name: Library, Safari, widget and dark mode
+            tests: -only-testing:ByheartUITests/ShareTests -only-testing:ByheartUITests/WidgetTests
     defaults:
       run:
         working-directory: byheart
@@ -38,6 +49,7 @@ jobs:
           set -o pipefail
           xcodebuild build-for-testing $XCODE -destination "$PHONE" 2>&1 | tee "$RUNNER_TEMP/out/build.log" | grep -E "$SHOW"
       - name: Library tests
+        if: matrix.part == 'system'
         run: |
           set -o pipefail
           xcodebuild test-without-building $XCODE -destination "$PHONE" -only-testing:ByheartTests \
@@ -47,9 +59,9 @@ jobs:
         run: |
           xcrun simctl bootstatus "$SIMULATOR"
           xcrun simctl ui "$SIMULATOR" appearance light
-          Tools/app_tests.sh ui -only-testing:ByheartUITests
+          Tools/app_tests.sh ui ${{ matrix.tests }}
       - name: App tests in dark mode
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.part == 'system' }}
         env:
           TEST_RUNNER_APPEARANCE: dark
         run: |
@@ -65,6 +77,6 @@ jobs:
       - uses: actions/upload-artifact@v5
         if: always()
         with:
-          name: results
+          name: results-${{ matrix.part }}
           path: ${{ runner.temp }}/out
           retention-days: 7
