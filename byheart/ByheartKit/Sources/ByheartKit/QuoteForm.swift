@@ -289,7 +289,6 @@ public struct QuoteForm: View {
     }
 
     private func keep() {
-        NSLog("PROBE keep, finished \(isFinished) changed \(work.isChanged) note \(work.draft.note.count)")
         if isFinished { return }
         // The form still has everything, so a full disk is no reason to get in the way here. Saving says so.
         if work.isChanged { try? DraftStore.shared.keep(work, in: place) } else { DraftStore.shared.forget(place) }
@@ -387,15 +386,11 @@ private struct Keeping: ViewModifier {
                 try? await Task.sleep(for: .milliseconds(500))
                 if !Task.isCancelled { keep() }
             }
-            .onChange(of: scenePhase, initial: true) { old, phase in
-                NSLog("PROBE phase \(old) to \(phase)")
+            .onChange(of: scenePhase) { _, phase in
                 if phase != .active { keep() }
             }
             // The share sheet hears it from the app that opened it.
             .onReceive(NotificationCenter.default.publisher(for: .NSExtensionHostWillResignActive).receive(on: DispatchQueue.main)) { _ in keep() }
-            .onDisappear {
-                NSLog("PROBE form disappeared")
-                keep()
-            }
+            .onDisappear(perform: keep)
     }
 }

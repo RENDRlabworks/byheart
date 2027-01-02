@@ -15,7 +15,6 @@ struct ByheartApp: App {
         Geist.register()
         PrimerChrome.apply()
         UNUserNotificationCenter.current().delegate = NotificationRouter.shared
-        ByheartTheme.defaults.set(UserDefaults.standard.integer(forKey: "probe-modal"), forKey: "probe-modal")
         #if DEBUG
         if DemoLibrary.isRequested {
             store = Result { try DemoLibrary.open() }
