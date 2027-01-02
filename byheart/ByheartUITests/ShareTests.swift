@@ -46,6 +46,8 @@ final class ShareTests: XCTestCase {
         // Safari covers the page with a tip the first time, and any touch only closes the tip.
         let tip = safari.buttons["xmark.circle.fill"].firstMatch
         if tip.waitForExistence(timeout: 5) { tip.tap() }
+        // The words can be there before the page is, and then the rest of it takes the selection away.
+        XCTAssertTrue(safari.buttons["ReloadButton"].firstMatch.waitForExistence(timeout: 30), "The page did not finish loading")
         sleep(1)
         text.press(forDuration: 1.2)
         XCTAssertTrue(item("Copy").waitForExistence(timeout: 5), "No text was selected")
