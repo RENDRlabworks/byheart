@@ -1,7 +1,7 @@
-name: Temporary look at lost taps
+name: Temporary check of repeating a test
 
-# The simulator cancels a touch now and then, and the button under it does nothing. This taps until that happens
-# and keeps the simulator's own log of those moments, to see what cancels them.
+# Tries Tools/app_tests.sh on a real machine: a failure without a lost tap must stay one, and with one the test that
+# failed must run again. Lost taps are rare, so for that it looks for a message that comes with every ordinary tap.
 on:
   push:
     paths: [".github/workflows/temporary-edit.yml"]
@@ -14,158 +14,44 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  tap:
-    name: Tap until one is lost (${{ matrix.machine }})
+  again:
+    name: Repeat a test
     runs-on: macos-26
-    timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      matrix:
-        machine: [1, 2, 3, 4]
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: byheart
     env:
       XCODE: -project Byheart.xcodeproj -scheme Byheart -derivedDataPath build CODE_SIGN_IDENTITY=-
+      SHOW: "error:|Test [Cc]ase|Executed|\\*\\* "
     steps:
       - uses: actions/checkout@v5
-      - name: Add the logging
+      - name: Add a test that fails once
         run: |
-          python3 - <<'END_OF_FILE'
-          def edit(path, *pairs):
-              text = open(path).read()
-              for old, new in pairs:
-                  assert text.count(old) == 1, (path, text.count(old), old)
-                  text = text.replace(old, new)
-              open(path, "w").write(text)
-
-          edit("Byheart/ByheartApp.swift", ("        Geist.register()\n", "        Trace.start()\n        Geist.register()\n"))
-          edit("Byheart/RootView.swift", ("        NavigationStack(path: $path) {\n", "        let _ = Trace.log(\"root body\")\n        NavigationStack(path: $path) {\n"))
-          edit(
-              "Byheart/QuoteScreen.swift",
-              ("    var body: some View {\n        Group {\n", "    var body: some View {\n        let _ = Trace.log(\"page body, found \\(matches.count), editing \\(isEditing)\")\n        Group {\n"),
-              (
-                  "                        QuoteForm(.edit(quote)) { isEditing = false }\n",
-                  "                        QuoteForm(.edit(quote)) { isEditing = false }\n"
-                  "                            .onAppear { Trace.log(\"form appeared\") }\n"
-                  "                            .onDisappear { Trace.log(\"form gone\") }\n",
-              ),
-              (
-                  "Button { isEditing = true } label: { Label(\"Edit\", systemImage: \"pencil\") }\n",
-                  "Button {\n            Trace.log(\"Edit action, editing was \\(isEditing)\")\n            isEditing = true\n"
-                  "        } label: { Label(\"Edit\", systemImage: \"pencil\") }\n",
-              ),
-          )
-          edit(
-              "ByheartKit/Sources/ByheartKit/Components.swift",
-              (
-                  "                .opacity(isFilled && configuration.isPressed ? 0.85 : 1)\n",
-                  "                .opacity(isFilled && configuration.isPressed ? 0.85 : 1)\n"
-                  "                .onChange(of: configuration.isPressed) { Trace.log(\"pressed \\($1)\") }\n",
-              ),
-          )
-          END_OF_FILE
-          cat > ByheartKit/Sources/ByheartKit/Trace.swift <<'END_OF_FILE'
-          import ObjectiveC
-          import OSLog
-          import UIKit
-
-          /// Writes down each touch, each press and each sheet, to see where a tap on Edit gets lost.
-          public enum Trace {
-              private static let logger = Logger(subsystem: "trace", category: "app")
-
-              /// The simulator's apps can write to the Mac's own folders.
-              private static let file = open("/tmp/trace.txt", O_WRONLY | O_APPEND | O_CREAT, 0o644)
-
-              public static func log(_ text: String) {
-                  logger.notice("\(text, privacy: .public)")
-                  let line = String(format: "%.3f app  %@\n", Date.now.timeIntervalSince1970, text)
-                  _ = line.withCString { write(file, $0, strlen($0)) }
-              }
-
-              @MainActor
-              public static func start() {
-                  swap(UIWindow.self, #selector(UIWindow.sendEvent(_:)), #selector(UIWindow.traceSend(_:)))
-                  swap(
-                      UIViewController.self, #selector(UIViewController.present(_:animated:completion:)),
-                      #selector(UIViewController.tracePresent(_:animated:completion:)))
-                  log("launched")
-              }
-
-              private static func swap(_ type: AnyClass, _ old: Selector, _ new: Selector) {
-                  guard let a = class_getInstanceMethod(type, old), let b = class_getInstanceMethod(type, new) else { return log("nothing to swap") }
-                  method_exchangeImplementations(a, b)
-              }
-          }
-
-          extension UIWindow {
-              @objc func traceSend(_ event: UIEvent) {
-                  let touches = (event.allTouches ?? []).filter { $0.window === self && $0.phase != .moved && $0.phase != .stationary }
-                  let receivers = touches.map { $0.gestureRecognizers ?? [] }
-                  for touch in touches {
-                      Trace.log("touch \(touch.phase.rawValue) at \(touch.location(in: self)) on \(touch.view.map { String(describing: type(of: $0)) } ?? "nothing")")
-                  }
-                  traceSend(event)
-                  for recognizers in receivers {
-                      Trace.log("recognizers " + recognizers.map { "\(type(of: $0)):\($0.state.rawValue)" }.joined(separator: " "))
-                  }
-              }
-          }
-
-          extension UIViewController {
-              @objc func tracePresent(_ controller: UIViewController, animated: Bool, completion: (() -> Void)?) {
-                  let already = presentedViewController.map { String(describing: type(of: $0)) } ?? "nothing"
-                  Trace.log("present \(type(of: controller)) on \(type(of: self)), shows \(already), in a window \(viewIfLoaded?.window != nil)")
-                  tracePresent(controller, animated: animated, completion: completion)
-              }
-          }
-          END_OF_FILE
-          cat > ByheartUITests/StressTests.swift <<'END_OF_FILE'
+          cat > ByheartUITests/AgainTests.swift <<'END'
           import XCTest
 
           @MainActor
-          final class StressTests: XCTestCase {
-              private let app = XCUIApplication()
-              private static let file = open("/tmp/trace.txt", O_WRONLY | O_APPEND | O_CREAT, 0o644)
-              private static var taps = 0
-
-              override func setUp() async throws {
-                  continueAfterFailure = true
-              }
-
-              private func log(_ text: String) {
-                  let line = String(format: "%.3f test %@\n", Date.now.timeIntervalSince1970, text)
-                  _ = line.withCString { write(Self.file, $0, strlen($0)) }
-              }
-
-              /// Nothing but taps, as fast as they go: three spots where nothing happens and one button.
-              func testTaps() {
-                  let environment = ProcessInfo.processInfo.environment
-                  guard let end = Double(environment["END"] ?? ""), Date.now.timeIntervalSince1970 < end else { return }
+          final class AgainTests: XCTestCase {
+              func testFailsOnce() {
+                  let app = XCUIApplication()
                   app.launchArguments = ["-demo"]
                   app.launch()
-                  let quote = app.buttons.matching(identifier: "quote-row").element(boundBy: 0)
-                  guard quote.waitForExistence(timeout: 30) else { return log("no quotes") }
-                  quote.tap()
-                  guard app.buttons["Copy"].waitForExistence(timeout: 10) else { return log("the quote did not open") }
-                  let corner = app.coordinate(withNormalizedOffset: .zero)
-                  let spots: [(String, CGFloat, CGFloat)] = [("between the buttons", 201, 805), ("page", 201, 650), ("title", 201, 84), ("Copy", 59, 805)]
-                  for _ in 1...25 {
-                      for (name, x, y) in spots where Date.now.timeIntervalSince1970 < end {
-                          Self.taps += 1
-                          log("tap \(Self.taps) \(name)")
-                          corner.withOffset(CGVector(dx: x, dy: y)).tap()
-                      }
-                  }
-                  print("STRESS \(Self.taps) taps so far")
+                  XCTAssertTrue(app.buttons.matching(identifier: "quote-row").element(boundBy: 0).waitForExistence(timeout: 30))
+                  app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 201, dy: 84)).tap()
+                  let marker = "/tmp/failed-once"
+                  guard !FileManager.default.fileExists(atPath: marker) else { return }
+                  XCTAssertTrue(FileManager.default.createFile(atPath: marker, contents: nil))
+                  XCTFail("The first try")
               }
+
+              func testPasses() {}
           }
-          END_OF_FILE
+          END
       - name: Pick the simulator
         run: |
           mkdir -p "$RUNNER_TEMP/out"
           id=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries | sort_by(.key)[] | select(.key | contains("iOS")) | .value[] | select(.name == "iPhone 17").udid] | last')
-          echo "Using $id"
           echo "SIMULATOR=$id" >> "$GITHUB_ENV"
           echo "PHONE=platform=iOS Simulator,id=$id" >> "$GITHUB_ENV"
           xcrun simctl boot "$id" || true
@@ -173,47 +59,38 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild build-for-testing $XCODE -destination "$PHONE" 2>&1 | tee "$RUNNER_TEMP/out/build.log" | grep -E "error:|\*\* "
-      - name: Tap
+      - name: Try
         run: |
-          set -o pipefail
           xcrun simctl bootstatus "$SIMULATOR"
-          xcrun simctl ui "$SIMULATOR" appearance light
-          for name in com.apple.BackBoard com.apple.testmanagerd com.apple.dt.xctest; do
-            xcrun simctl spawn "$SIMULATOR" log config --mode "level:debug,persist:debug" --subsystem $name || true
-          done
-          # Keeps the log of a moment: two seconds before the touch until two seconds after it.
-          cat > "$RUNNER_TEMP/keep.sh" <<'END'
-          at=${2%.*}
-          xcrun simctl spawn "$SIMULATOR" log show --info --debug --style compact \
-            --start "$(date -r $((at - 2)) "+%Y-%m-%d %H:%M:%S")" --end "$(date -r $((at + 2)) "+%Y-%m-%d %H:%M:%S")" \
-            < /dev/null > "$RUNNER_TEMP/out/touch-$1-$at.log" 2>&1
-          END
-          trap 'kill $(jobs -p) 2> /dev/null || true' EXIT
-          touch /tmp/trace.txt
-          (
-            kept=0
-            while sleep 15; do
-              grep "touch 4" /tmp/trace.txt | tail -n +$((kept + 1)) > /tmp/new.txt || true
-              while read -r time _; do sleep 5; bash "$RUNNER_TEMP/keep.sh" 4 "$time" || true; kept=$((kept + 1)); done < /tmp/new.txt
-            done
-          ) &
-          export TEST_RUNNER_END=$(( $(date +%s) + 35 * 60 ))
-          xcodebuild test-without-building $XCODE -destination "$PHONE" -only-testing:ByheartUITests/StressTests -test-iterations 90 \
-            -resultBundlePath "$RUNNER_TEMP/tap.xcresult" 2>&1 | tee "$RUNNER_TEMP/out/tap.log" | grep -E "STRESS|error:|\*\* "
-      - name: Collect the logs
-        if: always()
-        run: |
-          cp /tmp/trace.txt "$RUNNER_TEMP/out/" || true
-          echo "$(grep -c "touch 3" /tmp/trace.txt) touches lifted, $(grep -c "touch 4" /tmp/trace.txt) cancelled"
-          # Good ones, to compare with.
-          grep "touch 3" /tmp/trace.txt | tail -300 | sed -n "1p;100p;200p" > /tmp/good.txt
-          while read -r time _; do bash "$RUNNER_TEMP/keep.sh" 3 "$time" || true; done < /tmp/good.txt
-          xcrun xcresulttool export attachments --path "$RUNNER_TEMP/tap.xcresult" --output-path "$RUNNER_TEMP/out/shots" || true
-          find ~/Library/Logs/DiagnosticReports -name "*.ips" -exec cp {} "$RUNNER_TEMP/out/" \; || true
-          ls -la "$RUNNER_TEMP/out"
+          out="$RUNNER_TEMP/out"
+          wrong=0
+          check() { if [ "$2" = "$3" ]; then echo "CHECK fine: $1 ($2)"; else echo "CHECK WRONG: $1 ($2, not $3)"; wrong=1; fi; }
+          count() { grep -cE "$1" "$2" 2> /dev/null || true; }
+
+          echo "== The script as it is"
+          rm -f /tmp/failed-once
+          code=0; Tools/app_tests.sh plain -only-testing:ByheartUITests/AgainTests || code=$?
+          check "a failure without a lost tap stays a failure" "$code" 1
+          check "nothing ran again" "$(ls "$out" | grep -c again || true)" 0
+          cat "$out/plain-lost-taps.log"
+
+          echo "== Looking for an ordinary tap"
+          sed 's/see a previous touch down/touch down without previous range event/' Tools/app_tests.sh > Tools/every_tap.sh
+          chmod +x Tools/every_tap.sh
+          diff Tools/app_tests.sh Tools/every_tap.sh || true
+          rm -f /tmp/failed-once
+          code=0; Tools/every_tap.sh tap -only-testing:ByheartUITests/AgainTests || code=$?
+          check "the second try passes" "$code" 0
+          check "tests in the first try" "$(count "^Test Case.*started" "$out/tap.log")" 2
+          check "tests in the second try" "$(count "^Test Case.*started" "$out/tap-again.log")" 1
+          check "messages for two taps" "$(count "backboardd\[" "$out/tap-lost-taps.log")" 2
+          cat "$out/tap-lost-taps.log"
+          sleep 2
+          echo "log processes left: $(pgrep -fl "log stream" || echo none)"
+          exit $wrong
       - uses: actions/upload-artifact@v5
         if: always()
         with:
-          name: lost-${{ matrix.machine }}
+          name: again
           path: ${{ runner.temp }}/out
           retention-days: 7
