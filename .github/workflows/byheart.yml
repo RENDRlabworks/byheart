@@ -45,25 +45,22 @@ jobs:
       - name: App tests
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
-          set -o pipefail
           xcrun simctl bootstatus "$SIMULATOR"
           xcrun simctl ui "$SIMULATOR" appearance light
-          xcodebuild test-without-building $XCODE -destination "$PHONE" -only-testing:ByheartUITests \
-            -resultBundlePath "$RUNNER_TEMP/ui.xcresult" 2>&1 | tee "$RUNNER_TEMP/out/ui.log" | grep -E "$SHOW"
+          Tools/app_tests.sh ui -only-testing:ByheartUITests
       - name: App tests in dark mode
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         env:
           TEST_RUNNER_APPEARANCE: dark
         run: |
-          set -o pipefail
           xcrun simctl ui "$SIMULATOR" appearance dark
-          xcodebuild test-without-building $XCODE -destination "$PHONE" -only-testing:ByheartUITests/ByheartUITests/testScreens \
-            -resultBundlePath "$RUNNER_TEMP/dark.xcresult" 2>&1 | tee "$RUNNER_TEMP/out/dark.log" | grep -E "$SHOW"
+          Tools/app_tests.sh dark -only-testing:ByheartUITests/ByheartUITests/testScreens
       - name: Collect screenshots and crash reports
         if: always()
         run: |
-          xcrun xcresulttool export attachments --path "$RUNNER_TEMP/ui.xcresult" --output-path "$RUNNER_TEMP/out/shots" || true
-          xcrun xcresulttool export attachments --path "$RUNNER_TEMP/dark.xcresult" --output-path "$RUNNER_TEMP/out/shots-dark" || true
+          for name in ui dark ui-again dark-again; do
+            xcrun xcresulttool export attachments --path "$RUNNER_TEMP/$name.xcresult" --output-path "$RUNNER_TEMP/out/shots-$name" || true
+          done
           find ~/Library/Logs/DiagnosticReports -name "*.ips" -exec cp {} "$RUNNER_TEMP/out/" \; || true
       - uses: actions/upload-artifact@v5
         if: always()
