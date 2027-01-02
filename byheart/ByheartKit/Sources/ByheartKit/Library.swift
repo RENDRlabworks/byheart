@@ -48,12 +48,22 @@ public struct Library {
             .sorted { ($1.count, $0.name) < ($0.count, $1.name) }
     }
 
-    /// A saved quote with the same words, ignoring case, accents, punctuation and spacing.
-    public func duplicate(of text: String, besides quote: Quote? = nil) throws -> Quote? {
+    /// A saved quote with the same words, ignoring case, accents, punctuation and spacing, or with the same id.
+    public func duplicate(of text: String, id: UUID? = nil, besides quote: Quote? = nil) throws -> Quote? {
         let key = TextFold.duplicateKey(text)
         return try context.fetch(Self.newestFirst).first {
-            $0.uuid != quote?.uuid && TextFold.duplicateKey($0.text) == key
+            $0.uuid != quote?.uuid && ($0.uuid == id || TextFold.duplicateKey($0.text) == key)
         }
+    }
+
+    /// The latest quote that was left in the share sheet. iOS can close that right after it saved,
+    /// so one that is in the library has nothing left to finish.
+    public func leftInShareSheet(_ drafts: DraftStore = .shared) -> UnfinishedQuote? {
+        for left in drafts.leftInShareSheet() {
+            guard (try? quote(left.id)) != nil else { return left }
+            drafts.forget(.share(left.id))
+        }
+        return nil
     }
 
     public func tag(named name: String) throws -> Tag? {
@@ -115,15 +125,18 @@ public struct Library {
     }
 
     /// Removes quotes for good: those whose wait is over, or everything in Recently Deleted.
-    public func emptyTrash(onlyExpired: Bool, now: Date = .now) throws {
+    /// Changes to them that were never saved go too.
+    public func emptyTrash(onlyExpired: Bool, now: Date = .now, drafts: DraftStore = .shared) throws {
         let gone = try context.fetch(Self.recentlyDeleted).filter { quote in
             guard let deleted = quote.dateDeleted else { return false }
             return !onlyExpired || Trash.daysLeft(since: deleted, now: now) == 0
         }
         guard !gone.isEmpty else { return }
+        let ids = gone.map(\.uuid)
         try saving {
             for quote in gone { context.delete(quote) }
         }
+        for id in ids { drafts.forget(.edit(id)) }
     }
 
     private func apply(_ draft: QuoteDraft, to quote: Quote, using shelf: inout TagShelf) {

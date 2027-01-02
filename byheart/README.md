@@ -18,6 +18,7 @@ The gear in the library toolbar opens Settings: theme, quote of the day, export 
 - **New quotes** have two buttons on the card: one shows another, the other adds the quote to your library with its topics as tags. In your library, the card has a star for your favorites instead. Pick the topics you like in Settings.
 - **Voice:** tap the button in the quote box and say the quote. The dots follow your voice. Speech becomes text on the iPhone when iOS supports that for your language, and otherwise on Apple's servers. No recording is kept. The share sheet has no voice button, because iOS gives extensions no microphone.
 - **Notes** say why a quote matters to you. You can write one when you save from another app, too. They stay in your library: only an export has them, never a picture or text you share, the daily notification or the widget.
+- **Unfinished quotes** stay when you leave the app in the middle of one, also when you were editing. Open the form again to go on or to start fresh. What you left in the share sheet of another app waits at the top of the library.
 - **Recently Deleted** keeps a deleted quote for 30 days. Exports leave these out, and importing a file puts back any that are in it.
 - **Backup reminder:** builds without iCloud suggest an export once there are five quotes, and again after 30 days if anything new was added.
 - **Share** turns a quote into a picture in the colours of your theme and with its ribbon, square for messages and posts or tall for stories, or sends it as text. The size of the words follows the length of the quote, and its last line is in italics.
@@ -39,13 +40,14 @@ iCloud needs a paid Apple Developer account. To use other identifiers, change `B
 - `ByheartKit/Sources/ByheartKit` has the SwiftData models, `Library` (every change goes through it), the shared theme palettes, and the quote form both targets show.
 - `Byheart` is the app, `ByheartShare` the share extension and `ByheartWidget` the widget.
 
-Six things worth knowing before changing anything:
+Seven things worth knowing before changing anything:
 
 - **Only the app syncs.** The extension writes to the shared store and the app uploads it, either when opened or in a background refresh that iOS schedules. Two processes syncing one store conflict with each other ([TN3164](https://developer.apple.com/documentation/technotes/tn3164-debugging-the-synchronization-of-nspersistentcloudkitcontainer)).
 - **Tags can arrive twice.** CloudKit allows no unique constraints, so two offline phones can both create the same tag. `Library.mergeRepeatedTags` folds them together.
 - **The widget never opens the library.** iOS stops an extension that still holds a shared database when it goes to sleep. The app leaves the coming 30 quotes in the shared settings instead (`DailyPages`) and asks iOS to draw the widget again when they or the theme change.
 - **Every kind of notification keeps to its own.** iOS has one queue for the whole app, with room for 64. `NotificationSchedule` replaces the notifications of one kind, known by how their identifiers start, and never touches the rest.
 - **No change fails quietly.** `Library` makes sure there is room before it changes anything, because iOS cannot open the store again after a save that fails on a full disk. When a save is turned down for another reason, it puts everything back. Screens make their changes through `Problem.attempt`, which says what did not work and offers the same change again. Launch with `-demo -demo-refusing` to see it. When the library itself does not open, `ByheartStore` looks for the same room, because SwiftData gives no reason. Launch with `-demo -demo-full` to see that.
+- **Half a quote is never in the library.** `DraftStore` keeps what is typed in files next to it, one for each form, half a second after the last letter and whenever the form leaves the screen. So nothing unfinished is listed, found or exported, and the app can finish what was left in the share extension. A new quote gets its `id` when its form opens, which shows later whether it was saved after all. Launch with `-demo -demo-unfinished` to see what was left in every form.
 - **Tag membership is read from `Quote.tags`,** never from `Tag.quotes`, which can lag after the extension saves.
 
 ## The collection of new quotes

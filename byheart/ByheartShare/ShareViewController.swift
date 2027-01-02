@@ -49,7 +49,7 @@ private struct ShareScreen: View {
     var body: some View {
         switch store {
         case .success(let container):
-            QuoteForm(.share, prefilled: draft, onClose: close).modelContainer(container)
+            QuoteForm(.share(draft), onClose: close).modelContainer(container)
         case .failure(let error):
             VStack(alignment: .leading, spacing: 16) {
                 Notice(.danger, symbol: "exclamationmark.octagon") {

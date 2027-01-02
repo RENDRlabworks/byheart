@@ -1,3 +1,4 @@
+import ByheartCore
 import Foundation
 import SwiftData
 
@@ -42,17 +43,36 @@ public enum ByheartStore {
     }
 
     private static func storeURL() throws -> URL {
+        try folder().appending(path: "Byheart.store")
+    }
+
+    /// The app and the share extension both reach this one.
+    fileprivate static func folder() throws -> URL {
         let group = setting("ByheartAppGroup")
         guard let shared = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group) else {
             throw MissingAppGroup(name: group)
         }
         let folder = shared.appending(path: "Library/Application Support", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        return folder.appending(path: "Byheart.store")
+        return folder
     }
 
     /// Both identifiers come from Config.xcconfig by way of Info.plist.
     private static func setting(_ key: String) -> String {
         Bundle.main.object(forInfoDictionaryKey: key) as? String ?? ""
     }
+}
+
+public extension DraftStore {
+    /// Next to the library, so that the app can find what was left in the share sheet.
+    private static func nextToTheLibrary() -> DraftStore {
+        DraftStore(folder: try? ByheartStore.folder().appending(path: "Drafts", directoryHint: .isDirectory))
+    }
+
+    #if DEBUG
+    /// The demo replaces this with its own, which starts empty.
+    @MainActor static var shared = nextToTheLibrary()
+    #else
+    @MainActor static let shared = nextToTheLibrary()
+    #endif
 }
